@@ -1,0 +1,28 @@
+from conan import ConanFile
+from conan.tools.cmake import cmake_layout
+
+##################################################################
+# treba instalirati https://github.com/llvm/llvm-project/releases
+##################################################################
+
+class ExampleRecipe(ConanFile):
+    settings = "os", "compiler", "build_type", "arch"
+    generators = "CMakeDeps", "CMakeToolchain"
+
+    def configure(self):
+        # We can control the options of our dependencies based on current options
+        #self.options["boost"].header_only = True
+        pass
+
+    def requirements(self):
+        self.requires("raylib/5.5")
+        self.requires("boost/1.86.0")
+        self.requires("miniaudio/0.11.21")
+        self.requires("stb/cci.20240531")
+        self.requires("openssl/3.1.4")
+        self.requires("zlib/1.3")
+        self.requires("cryptopp/8.7.0")
+        #self.requires("pdfium/95.0.4629")
+
+    def layout(self):
+        cmake_layout(self)
