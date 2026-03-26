@@ -1,0 +1,15 @@
+[submodule "assets"]
+	path = assets
+	url = https://github.com/kcunko/MaestroRLTemplate.git
+[submodule "helpers"]
+	path = helpers
+	url = https://github.com/kcunko/MaestroRLTemplate.git
+[submodule "rlcontrols"]
+	path = rlcontrols
+	url = https://github.com/kcunko/MaestroRLTemplate.git
+[submodule "winsrc"]
+	path = winsrc
+	url = https://github.com/kcunko/MaestroRLTemplate.git
+[submodule "RLTemplate"]
+	path = RLTemplate
+	url = https://github.com/kcunko/MaestroRLTemplate.git
