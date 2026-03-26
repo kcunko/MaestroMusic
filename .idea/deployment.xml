@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="PublishConfigData" serverName="DEVRPI (ceb27db6-a3b4-4ca1-bd3e-d6cd263006ea)" remoteFilesAllowedToDisappearOnAutoupload="false">
+    <serverData>
+      <paths name="DEVRPI (ceb27db6-a3b4-4ca1-bd3e-d6cd263006ea)">
+        <serverdata>
+          <mappings>
+            <mapping deploy="/home/pi/Maestro" local="$PROJECT_DIR$" />
+          </mappings>
+          <excludedPaths>
+            <excludedPath local="true" path="$PROJECT_DIR$/../../home/pi/Maestro/build/build/Debug" />
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug-visual-studio" />
+            <excludedPath local="true" path="$PROJECT_DIR$/../../home/pi/Maestro/build/build/Debug" />
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug-devrpi" />
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug-devrpi" />
+            <excludedPath local="true" path="$PROJECT_DIR$/cmake-build-debug-visual-studio" />
+          </excludedPaths>
+        </serverdata>
+      </paths>
+      <paths name="MOBWIFI (7ddc0d48-3392-43f5-bbaa-e4bebe067914)">
+        <serverdata>
+          <mappings>
+            <mapping local="$PROJECT_DIR$" web="/" />
+          </mappings>
+        </serverdata>
+      </paths>
+      <paths name="Remote Host (40c8e6d4-d642-46e7-b45d-9fb3f8aa409c)">
+        <serverdata>
+          <mappings>
+            <mapping local="$PROJECT_DIR$" web="/" />
+          </mappings>
+        </serverdata>
+      </paths>
+    </serverData>
+  </component>
+</project>
