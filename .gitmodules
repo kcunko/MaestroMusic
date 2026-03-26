@@ -10,6 +10,3 @@
 [submodule "winsrc"]
 	path = winsrc
 	url = https://github.com/kcunko/MaestroRLTemplate.git
-[submodule "template"]
-	path = template
-	url = https://github.com/kcunko/MaestroRLTemplate.git
