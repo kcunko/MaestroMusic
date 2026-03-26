@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_RLBASECONTROL_H
-#define MAESTROSCORES_RLBASECONTROL_H
+#ifndef MaestroRLTemplate_RLBASECONTROL_H
+#define MaestroRLTemplate_RLBASECONTROL_H
 
 #include <boost/algorithm/string/replace.hpp>
 #include <boost/property_tree/ptree.hpp>
@@ -324,7 +324,7 @@ protected:
     }
 
     bool parseDrawtItems(const std::string& drawdata)
-    // <div align="center"><img name="" height=""/><text font="" size="">Scores</text><br height=""/></div>
+    // <div align="center"><img name="" height=""/><text font="" size="">RLTemplate</text><br height=""/></div>
     {
         std::stringstream ss; ss << drawdata;
         boost::property_tree::ptree pt;
@@ -512,4 +512,4 @@ public:
 
 typedef std::shared_ptr<RLBaseControl> RLBaseControlPtr;
 
-#endif //MAESTROSCORES_RLBASECONTROL_H
+#endif //MaestroRLTemplate_RLBASECONTROL_H

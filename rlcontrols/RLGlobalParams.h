@@ -4,8 +4,8 @@
 
 #pragma once
 
-#ifndef MAESTROSCORES_RLGLOBALPARAMS_H
-#define MAESTROSCORES_RLGLOBALPARAMS_H
+#ifndef MaestroRLTemplate_RLGLOBALPARAMS_H
+#define MaestroRLTemplate_RLGLOBALPARAMS_H
 
 namespace r {
 #include <raylib.h> // This header can replace 'raylib.h' and includes additional functions related to Android.
@@ -23,4 +23,4 @@ public:
 };
 #define rl_global_params RLGlobalParams::instance()
 
-#endif //MAESTROSCORES_RLGLOBALPARAMS_H
+#endif //MaestroRLTemplate_RLGLOBALPARAMS_H

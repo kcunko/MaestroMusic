@@ -6,7 +6,7 @@
 
 #include "FileLoader.h"
 
-#define LOG_TAG "MaestroScoresJNI"
+#define LOG_TAG "MaestroRLTemplateJNI"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
 
 typedef enum return_type {
@@ -193,7 +193,7 @@ bool callNativeActivityMethod(return_type r, void *pReturnValue, ANativeActivity
             signature += "I";
             break;
         case return_type::FILEINFO:
-            signature += "Lcom/maestro/scores/FLFileInfo;";
+            signature += "Lcom/maestro/rltemplate/FLFileInfo;";
             //signature += "Ljava/lang/Object;"; // Assuming the method returns some Object
             break;
     }

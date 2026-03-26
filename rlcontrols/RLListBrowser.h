@@ -4,8 +4,8 @@
 
 #pragma once
 
-#ifndef MAESTROSCORES_RLListBrowser_H
-#define MAESTROSCORES_RLListBrowser_H
+#ifndef MaestroRLTemplate_RLListBrowser_H
+#define MaestroRLTemplate_RLListBrowser_H
 
 #include <vector>
 
@@ -64,4 +64,4 @@ protected:
 typedef std::shared_ptr<RLListBrowser> RLListBrowserPtr;
 
 
-#endif //MAESTROSCORES_RLListBrowser_H
+#endif //MaestroRLTemplate_RLListBrowser_H

@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_SETTINGS_H
-#define MAESTROSCORES_SETTINGS_H
+#ifndef MaestroRLTemplate_SETTINGS_H
+#define MaestroRLTemplate_SETTINGS_H
 
 #include <string>
 #include <map>
@@ -131,4 +131,4 @@ protected:
 };
 #define syssettings Settings::instance()
 
-#endif //MAESTROSCORES_SETTINGS_H
+#endif //MaestroRLTemplate_SETTINGS_H

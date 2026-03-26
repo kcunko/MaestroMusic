@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_DATAFACTORY_H
-#define MAESTROSCORES_DATAFACTORY_H
+#ifndef MaestroRLTemplate_DATAFACTORY_H
+#define MaestroRLTemplate_DATAFACTORY_H
 
 #include <string>
 #include <vector>
@@ -284,4 +284,4 @@ protected:
 
 };
 
-#endif //MAESTROSCORES_DATAFACTORY_H
+#endif //MaestroRLTemplate_DATAFACTORY_H

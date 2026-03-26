@@ -2,8 +2,8 @@
 // Created by kresi on 16.12.2025..
 //
 
-#ifndef MAESTROSCORES_RLFILELISTBROWSER_H
-#define MAESTROSCORES_RLFILELISTBROWSER_H
+#ifndef MaestroRLTemplate_RLFILELISTBROWSER_H
+#define MaestroRLTemplate_RLFILELISTBROWSER_H
 
 #include "RLListBrowser.h"
 #include "FileLoader.h"
@@ -144,4 +144,4 @@ protected:
 };
 typedef std::shared_ptr<RLFileListBrowser> RLFileListBrowserPtr;
 
-#endif //MAESTROSCORES_RLFILELISTBROWSER_H
+#endif //MaestroRLTemplate_RLFILELISTBROWSER_H

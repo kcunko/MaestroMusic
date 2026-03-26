@@ -2,8 +2,8 @@
 // Created by kresi on 16.12.2025..
 //
 
-#ifndef MAESTROSCORES_SCREENRENDERER_H
-#define MAESTROSCORES_SCREENRENDERER_H
+#ifndef MaestroRLTemplate_SCREENRENDERER_H
+#define MaestroRLTemplate_SCREENRENDERER_H
 
 #include <vector>
 #include <utility>
@@ -62,4 +62,4 @@ protected:
 };
 
 
-#endif //MAESTROSCORES_SCREENRENDERER_H
+#endif //MaestroRLTemplate_SCREENRENDERER_H

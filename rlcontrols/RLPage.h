@@ -2,8 +2,8 @@
 // Created by kresi on 17.1.2026..
 //
 
-#ifndef MAESTROSCORES_RLPAGE_H
-#define MAESTROSCORES_RLPAGE_H
+#ifndef MaestroRLTemplate_RLPAGE_H
+#define MaestroRLTemplate_RLPAGE_H
 
 #include <string>
 #include <vector>
@@ -38,4 +38,4 @@ public:
 typedef std::shared_ptr<RLPage> RLPagePtr;
 
 
-#endif //MAESTROSCORES_RLPAGE_H
+#endif //MaestroRLTemplate_RLPAGE_H

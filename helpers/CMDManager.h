@@ -2,8 +2,8 @@
 // Created by kresi on 13.12.2025..
 //
 
-#ifndef MAESTROSCORES_CMDManager_H
-#define MAESTROSCORES_CMDManager_H
+#ifndef MaestroRLTemplate_CMDManager_H
+#define MaestroRLTemplate_CMDManager_H
 
 #include <string>
 #include <map>
@@ -94,4 +94,4 @@ private:
 
 #define cmdmanager CMDManager::instance()
 
-#endif //MAESTROSCORES_ASSETMANAGER_H
+#endif //MaestroRLTemplate_ASSETMANAGER_H

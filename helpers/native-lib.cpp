@@ -35,7 +35,7 @@ void openActivity(ANativeActivity* activity, char classNm[]) {
     }
 
     // Create a C++ string to build the full class name
-    std::string fullClassNameStr = "com.maestro.scores.";
+    std::string fullClassNameStr = "com.maestro.rltemplate.";
     fullClassNameStr += classNm;
 
     // Convert the C++ string to a jstring

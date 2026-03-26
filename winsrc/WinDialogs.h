@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_WINDIALOGS_H
-#define MAESTROSCORES_WINDIALOGS_H
+#ifndef MaestroRLTemplate_WINDIALOGS_H
+#define MaestroRLTemplate_WINDIALOGS_H
 
 //https://learn.microsoft.com/en-us/windows/win32/shell/common-file-dialog
 
@@ -368,4 +368,4 @@ public:
     */
 };
 
-#endif //MAESTROSCORES_WINDIALOGS_H
+#endif //MaestroRLTemplate_WINDIALOGS_H

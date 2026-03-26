@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_FileLoader_H
-#define MAESTROSCORES_FileLoader_H
+#ifndef MaestroRLTemplate_FileLoader_H
+#define MaestroRLTemplate_FileLoader_H
 
 #include <string>
 #include <vector>
@@ -180,4 +180,4 @@ private:
 
 #define fileloader FileLoader::instance()
 
-#endif //MAESTROSCORES_FileLoader_H
+#endif //MaestroRLTemplate_FileLoader_H

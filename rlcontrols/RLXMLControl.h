@@ -2,8 +2,8 @@
 // Created by kresi on 17.1.2026..
 //
 
-#ifndef MAESTROSCORES_RLBANNER_H
-#define MAESTROSCORES_RLBANNER_H
+#ifndef MaestroRLTemplate_RLBANNER_H
+#define MaestroRLTemplate_RLBANNER_H
 
 #include <sstream>
 #include <string>
@@ -114,4 +114,4 @@ protected:
 
 typedef std::shared_ptr<RLXMLControl> RLXMLControlPtr;
 
-#endif //MAESTROSCORES_RLBANNER_H
+#endif //MaestroRLTemplate_RLBANNER_H

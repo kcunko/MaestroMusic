@@ -2,8 +2,8 @@
 // Created by kresi on 17.12.2025..
 //
 
-#ifndef MAESTROSCORES_GESTUREMANAGER_H
-#define MAESTROSCORES_GESTUREMANAGER_H
+#ifndef MaestroRLTemplate_GESTUREMANAGER_H
+#define MaestroRLTemplate_GESTUREMANAGER_H
 
 #include <memory>
 #include <iostream>
@@ -113,4 +113,4 @@ public:
 
 #define gesturemanager GestureManager::instance()
 
-#endif //MAESTROSCORES_GESTUREMANAGER_H
+#endif //MaestroRLTemplate_GESTUREMANAGER_H

@@ -2,8 +2,8 @@
 // Created by kresi on 17.1.2026..
 //
 
-#ifndef MAESTROSCORES_RLPAGECHOOSEFOLDER_H
-#define MAESTROSCORES_RLPAGECHOOSEFOLDER_H
+#ifndef MaestroRLTemplate_RLPAGECHOOSEFOLDER_H
+#define MaestroRLTemplate_RLPAGECHOOSEFOLDER_H
 
 
 #include <string>
@@ -117,7 +117,7 @@ public:
                 case CMD_CHOOSE_FILE:
                     cmdChooseFile = fileloader.chooseFile(
                         "",
-                        "MaestroScores.msbook",
+                        "MaestroRLTemplate.msbook",
                         S("ChooseNotebook"),
                         S("SelectCreate"),
                         S("ExtensionRegistrationName")+"/*.msbook"
@@ -189,4 +189,4 @@ protected:
 typedef std::shared_ptr<RLPageChooseCreateFile> RLPageChooseFolderPtr;
 
 
-#endif //MAESTROSCORES_RLPAGECHOOSEFOLDER_H
+#endif //MaestroRLTemplate_RLPAGECHOOSEFOLDER_H

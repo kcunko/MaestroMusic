@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_STRINGSMANAGER_H
-#define MAESTROSCORES_STRINGSMANAGER_H
+#ifndef MaestroRLTemplate_STRINGSMANAGER_H
+#define MaestroRLTemplate_STRINGSMANAGER_H
 
 #include <boost/algorithm/string.hpp>
 #include "AssetManager.h"
@@ -97,4 +97,4 @@ protected:
 #define S(t) stringmanager.get(t)
 #define SL(t,l) stringmanager.get(t,l)
 
-#endif //MAESTROSCORES_STRINGSMANAGER_H
+#endif //MaestroRLTemplate_STRINGSMANAGER_H

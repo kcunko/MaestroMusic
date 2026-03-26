@@ -3,8 +3,8 @@
 //
 #pragma once
 
-#ifndef MAESTROSCORES_RLEFFECT_H
-#define MAESTROSCORES_RLEFFECT_H
+#ifndef MaestroRLTemplate_RLEFFECT_H
+#define MaestroRLTemplate_RLEFFECT_H
 
 #include <cstdlib>
 #include <functional>
@@ -469,4 +469,4 @@ public:
 };
 #define effectsmanager RLEffectsManager::instance()
 
-#endif //MAESTROSCORES_RLEFFECT_H
+#endif //MaestroRLTemplate_RLEFFECT_H

@@ -2,8 +2,8 @@
 // Created by kresi on 13.12.2025..
 //
 
-#ifndef MAESTROSCORES_ASSETMANAGER_H
-#define MAESTROSCORES_ASSETMANAGER_H
+#ifndef MaestroRLTemplate_ASSETMANAGER_H
+#define MaestroRLTemplate_ASSETMANAGER_H
 
 namespace r {
 #include <raylib.h> // This header can replace 'raylib.h' and includes additional functions related to Android.
@@ -238,4 +238,4 @@ private:
 
 #define assetmanager AssetManager::instance()
 
-#endif //MAESTROSCORES_ASSETMANAGER_H
+#endif //MaestroRLTemplate_ASSETMANAGER_H
