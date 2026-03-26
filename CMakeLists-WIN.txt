@@ -1,0 +1,76 @@
+cmake_minimum_required(VERSION 3.16.3)
+project(Maestro)
+
+#set(CMAKE_SYSTEM_NAME Generic)
+#set(CMAKE_CROSSCOMPILING TRUE)
+
+add_compile_definitions(PLATFORM_WINDOWS)
+add_compile_definitions(_WIN32_WINNT=0x0601)
+add_compile_definitions(BOOST_ASIO_NO_WIN32_LEAN_AND_MEAN)
+
+set(CMAKE_CXX_STANDARD 20)
+
+#set(GCC_COVERAGE_COMPILE_FLAGS "-Wall -mbig-obj")
+#set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${GCC_COVERAGE_COMPILE_FLAGS}" )
+
+add_compile_options(/bigobj)
+
+set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${PROJECT_SOURCE_DIR}/build/build/Debug/generators")
+set(CMAKE_PREFIX_PATH  ${CMAKE_MODULE_PATH})
+
+set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
+set(CMAKE_LIBRARY_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/lib")
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
+
+file(GLOB SOURCES "./*.cpp")
+file(GLOB SOURCESWIN "./winsrc/*.cpp")
+
+set(PLATFORM_DESKTOP)
+set(PLATFORM PLATFORM_DESKTOP)
+set(_DEFAULT_SOURCE)
+
+find_package( raylib REQUIRED )
+find_package( OpenCV REQUIRED )
+find_package( OpenSSL REQUIRED )
+find_package( Boost REQUIRED )
+find_package( CURL REQUIRED )
+find_package( stb REQUIRED )
+find_package(qr-code-generator)
+
+include_directories(
+        ${PROJECT_SOURCE_DIR}/winsrc
+        ${PROJECT_SOURCE_DIR}/../ThirdParty/raylib/src
+        ${PROJECT_SOURCE_DIR}/../ThirdParty/raylib/src/external
+        ${PROJECT_SOURCE_DIR}/../ThirdParty/raylib/src/external/glfw/include
+        ${PROJECT_SOURCE_DIR}/../ThirdParty/raygui/src
+        /usr/local/include
+        /usr/include/libdrm
+        ${OpenCV_INCLUDE_DIR}
+        ${Boost_INCLUDE_DIR}
+        ${OpenSSL_INCLUDE_DIR}
+        ${CURL_INCLUDE_DIR}
+        ${stb_INCLUDE_DIRS}
+        ${qr-code-generator_INCLUDE_DIR}
+)
+
+add_executable(Maestro ${SOURCES} ${SOURCESWIN})
+
+TARGET_LINK_LIBRARIES(Maestro
+        ${TARGET_LINK_LIBRARIES}
+        iphlpapi
+        raylib
+        opencv_core
+        opencv_ml
+        opencv_imgcodecs
+        opencv_videoio
+        opencv_highgui
+        opencv_video
+        boost::boost
+        openssl::openssl
+        CURL::libcurl
+        qr-code-generator::qr-code-generator
+        #vaapi::libva
+        #vaapi::libva-x11
+        #vaapi::libva-drm
+        #vdpau::vdpau
+)
