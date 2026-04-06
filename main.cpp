@@ -14,9 +14,9 @@ void openSettingsActivity(ANativeActivity* activity);
 #include "helpers.h"
 #include "AssetManager.h"
 #include "Settings.h"
-#include "ScreenRenderer.h"
+#include "MainScreenRenderer.h"
 
-static ScreenRenderer renderer;
+static MainScreenRenderer renderer;
 
 int main(void) {
     // Initialization
@@ -45,6 +45,7 @@ int main(void) {
 
     r::SetTargetFPS(syssettings.getInt("FPS"));               // Set our game to run at 60 frames-per-second
 
+    stringmanager.setLang("HR");
 
     //--------------------------------------------------------------------------------------
     //openSettingsActivity(GetAndroidApp()->activity);

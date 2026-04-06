@@ -38,8 +38,8 @@ set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
 
 include_directories(
         #C:/Users/kresi/AppData/Local/Android/Sdk/ndk/27.0.12077973/sources/android/native_app_glue
-        helpers
-        rlcontrols
+        template/helpers
+        template/rlcontrols
         ${raylib_INCLUDE_DIRS}
         ${stb_INCLUDE_DIRS}
         ${OpenSSL_INCLUDE_DIRS}
@@ -64,14 +64,15 @@ include_directories(
 add_executable(${CMAKE_PROJECT_NAME}
         # List C/C++ source files with relative paths to this CMakeLists.txt.
         main.cpp
-        winsrc/DeviceEnumerator.cpp
-        helpers/helpers.cpp
-        #helpers/native-lib.cpp
-        helpers/FileLoader.cpp
-        helpers/crypttxt.cpp
-        rlcontrols/ScreenRenderer.cpp
-        rlcontrols/RLListBrowser.cpp
-        rlcontrols/RLPage.cpp
+        MainScreenRenderer.cpp
+        template/winsrc/DeviceEnumerator.cpp
+        template/helpers/helpers.cpp
+        #template/helpers/native-lib.cpp
+        template/helpers/FileLoader.cpp
+        template/helpers/crypttxt.cpp
+        template/rlcontrols/ScreenRenderer.cpp
+        template/rlcontrols/RLListBrowser.cpp
+        template/rlcontrols/RLPage.cpp
 )
 
 # Specifies libraries CMake should link to your target library. You
