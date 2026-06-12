@@ -25,7 +25,6 @@ class RLPageDo10 : public RLPage{
 public:
     RLPageDo10(const std::string& name, r::Rectangle position) : RLPage(name, position) {
 
-        /*
         const std::string& tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="80"/><text font="comicbd.ttf" height="70" bgcolor="black" padding-left="15px">%s %s</text></div>)",
             APP_ICON, APP_NAME, APP_VERSION
@@ -47,19 +46,15 @@ public:
         messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
         addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
 
-        */
         gridControlPtr = std::make_shared<RLGridBoard>();
-        addControl(gridControlPtr, RLPlacement::PL_MIDDLE);
+        addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
-        /*
         const std::string& mbs4 = strprintf(R"(<div align="center" padding="25px" bgcolor="190,190,190"></div>)");
         statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
-        */
 
         recalcPositions();
 
-        /*
         RLEffectPtr ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(titleBannerPtr->drawRectPtr, 1180);
         effectsmanager.add("unfoldtitle2nd", ePtr, std::bind(&RLPageDo10::onEffectFinished, this, "unfoldtitle2nd"));
@@ -71,17 +66,14 @@ public:
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(messageDescBannerPtr->drawRectPtr, 990);
         effectsmanager.add("unfoldmessagedesc2nd", ePtr, std::bind(&RLPageDo10::onEffectFinished, this, "unfoldmessage2nd"));
-        */
 
-        RLEffectPtr ePtr = std::make_shared<RLEffect>(ACCELERATED);
+        ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(gridControlPtr->drawRectPtr, 990);
         effectsmanager.add("unfoldmath2nd", ePtr, std::bind(&RLPageDo10::onEffectFinished, this, "unfoldmessage2nd"));
 
-        /*
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(statusBarPtr->drawRectPtr, 990);
         effectsmanager.add("unfoldstatus2nd", ePtr, std::bind(&RLPageDo10::onEffectFinished, this, "unfoldmessage2nd"));
-        */
     }
 
     void onEffectFinished(const std::string& ef)
@@ -93,11 +85,11 @@ public:
     }
 
 protected:
-    //RLXMLControlPtr titleBannerPtr;
-    //RLXMLControlPtr messageTitleBannerPtr;
-    //RLXMLControlPtr messageDescBannerPtr;
+    RLXMLControlPtr titleBannerPtr;
+    RLXMLControlPtr messageTitleBannerPtr;
+    RLXMLControlPtr messageDescBannerPtr;
     RLGridBoardPtr gridControlPtr;
-    //RLXMLControlPtr statusBarPtr;
+    RLXMLControlPtr statusBarPtr;
 };
 
 typedef std::shared_ptr<RLPageDo10> RLPageDo10Ptr;
