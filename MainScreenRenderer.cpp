@@ -3,7 +3,7 @@
 //
 
 #include "MainScreenRenderer.h"
-#include "RLPageDo10.h"
+#include "RLPage2zputa2zSuma10.h"
 
 void MainScreenRenderer::init(int screenW, int screenH)
 {
@@ -17,7 +17,7 @@ void MainScreenRenderer::init(int screenW, int screenH)
         // initialize all controls
 
         auto title = S("Number up to 10");
-        RLPageDo10Ptr pPtr = std::make_shared<RLPageDo10>(title, r::Rectangle {0, 0, float(screenW), float(screenH)});
+        RLPageDo10Ptr pPtr = std::make_shared<RLPage2zputa2zSuma10>(title, r::Rectangle {0, 0, float(screenW), float(screenH)});
         addPage(title, pPtr);
 
     } else {

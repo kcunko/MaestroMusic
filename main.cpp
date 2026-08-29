@@ -35,8 +35,14 @@ int main(void) {
     r::SetWindowIcon(img);
     int monitorID = r::GetMonitorCount()-1;
     r::SetWindowMonitor(monitorID);
-    int scrW = r::GetMonitorWidth(monitorID)*5/6;
-    int scrH = r::GetMonitorHeight(monitorID)*5/6;
+
+    auto mW = r::GetMonitorWidth(monitorID);
+    auto mH = r::GetMonitorHeight(monitorID);
+    rl_global_params.screen_size = { float(mW), float(mH) };
+
+    int scrW = mW*5/6;
+    int scrH = mH*5/6;
+
 #ifdef PLATFORM_WINDOWS
     r::SetWindowSize(scrW, scrH);
     r::Vector2 pos = r::GetMonitorPosition(monitorID);
