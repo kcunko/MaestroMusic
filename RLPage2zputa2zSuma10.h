@@ -54,7 +54,10 @@ public:
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
         gridControlPtr = std::make_shared<RLGridBoard>(GBL_MNOZENJE_DVA_BROJA);
+        gridControlPtr->set_item_background_image("planck.png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
+
+        speechBubblePtr = addMessageBox("Sada pomnozi znamenke po dijagonali i upisi rezultat.", 60.0f, 440.0f, 400.0f);
 
         const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
         statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
@@ -101,9 +104,9 @@ protected:
     RLXMLControlPtr messageDescBannerPtr;
     RLXMLControlPtr messageRuleBannerPtr;
     RLGridBoardPtr gridControlPtr;
+    RLMessageBoxPtr speechBubblePtr;
     RLXMLControlPtr statusBarPtr;
 };
 
 typedef std::shared_ptr<RLPage2zputa2zSuma10> RLPageDo10Ptr;
-
 
