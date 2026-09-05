@@ -8,8 +8,8 @@
 #include "ScreenRenderer.h"
 
 class MainScreenRenderer : public ScreenRenderer{
-public:
-    void init(int screenW, int screenH);
+protected:
+    void initializePages() override;
 };
 
 
