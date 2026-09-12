@@ -4,6 +4,9 @@
 
 #pragma once
 
+// ****************************************************************
+// množenje dvoznamenkastih brojeva sa dvoznamenkastim
+
 #include <string>
 
 #include "RLFileListBrowser.h"
@@ -20,10 +23,27 @@
 #include "FileLoader.h"
 
 
-class RLPage2zputa2zSuma10 : public RLPage{
+class PageMathTemplate : public RLPage{
 
 public:
-    RLPage2zputa2zSuma10(const std::string& name, r::Rectangle position) : RLPage(name, position) {
+
+    void init(const std::string& formula)
+    {
+        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP, S("Help"), "help.png");
+        if (formula == "F001") {
+            int n1 = 0; while (n1 == 0) n1 = rand() % 10;
+            int n2 = 10 - n1;
+            int z3 = 0; while (z3 == 0) z3 = rand() % 10;
+            n1 += 10*z3;
+            n2 += 10*z3;
+            auto res = n1*n2;
+            gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
+            gridControlPtr->addButton(3, S("help.png"), "comicbd.ttf", S("Help"), helpCmdPtr);
+        }
+        recalcPositions();
+    }
+
+    PageMathTemplate(const std::string& name, r::Rectangle position) : RLPage(name, position) {
 
         const std::string& tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
@@ -54,10 +74,18 @@ public:
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
         gridControlPtr = std::make_shared<RLGridBoard>(GBL_MNOZENJE_DVA_BROJA);
+
+        /*
+        gridControlPtr->add_grid_helper_message(std::make_shared<GridHelperMessage>(
+            "Pomnozi oznacene znamenke.",
+            1, 1, 1, 4.0f,
+            "*",
+            5, 1, 1, 4.0f
+        ));
+        */
+
         gridControlPtr->set_item_background_image("planck.png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
-
-        speechBubblePtr = addMessageBox("Sada pomnozi znamenke po dijagonali i upisi rezultat.", 60.0f, 440.0f, 400.0f);
 
         const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
         statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
@@ -67,27 +95,27 @@ public:
 
         RLEffectPtr ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(titleBannerPtr->drawRectPtr, 1180);
-        effectsmanager.add("unfoldtitle2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldtitle2nd"));
+        effectsmanager.add("unfoldtitle2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldtitle2nd"));
 
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(messageTitleBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagetitle2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldmessage2nd"));
+        effectsmanager.add("unfoldmessagetitle2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
 
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(messageDescBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagedesc2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldmessage2nd"));
+        effectsmanager.add("unfoldmessagedesc2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
 
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(messageRuleBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagerule2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldmessage2nd"));
+        effectsmanager.add("unfoldmessagerule2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
 
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(gridControlPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmath2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldmessage2nd"));
+        effectsmanager.add("unfoldmath2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
 
         ePtr = std::make_shared<RLEffect>(ACCELERATED);
         ePtr->unfoldTop(statusBarPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldstatus2nd", ePtr, std::bind(&RLPage2zputa2zSuma10::onEffectFinished, this, "unfoldmessage2nd"));
+        effectsmanager.add("unfoldstatus2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
     }
 
     void onEffectFinished(const std::string& ef)
@@ -104,9 +132,7 @@ protected:
     RLXMLControlPtr messageDescBannerPtr;
     RLXMLControlPtr messageRuleBannerPtr;
     RLGridBoardPtr gridControlPtr;
-    RLMessageBoxPtr speechBubblePtr;
     RLXMLControlPtr statusBarPtr;
-};
 
-typedef std::shared_ptr<RLPage2zputa2zSuma10> RLPageDo10Ptr;
-
+    CMDPtr helpCmdPtr;
+};;

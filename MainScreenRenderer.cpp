@@ -3,12 +3,12 @@
 //
 
 #include "MainScreenRenderer.h"
-#include "RLPage2zputa2zSuma10.h"
+#include "PageF01x02.h"
 
 void MainScreenRenderer::initializePages()
 {
     auto title = S("Number up to 10");
-    RLPageDo10Ptr pPtr = std::make_shared<RLPage2zputa2zSuma10>(
+    RLPageDo10Ptr pPtr = std::make_shared<PageF01x02>(
         title, r::Rectangle{0, 0, float(screenW), float(screenH)});
     addPage(title, pPtr);
 }
