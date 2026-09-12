@@ -39,7 +39,7 @@ public:
             auto res = n1*n2;
             gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
             gridControlPtr->addButton(3, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr);
-            gridControlPtr->addButton(11, "SendResult.png", "comicbd.ttf", "", helpCmdPtr, PL_LEFT|PL_HMIDDLE, 3);
+            gridControlPtr->addButton(11, "SendResult.png", "comicbd.ttf", "", helpCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0xFF});
         }
         recalcPositions();
     }
