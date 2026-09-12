@@ -7,3 +7,5 @@ MultiplyAround10Title;Multiplying around 10;Množenje oko broja 10
 MultiplyAround10Desc;Subtract each number from 10 and write the result to the right of it. Cross-add the result of the first number to the second number. The resulting value is the number of tens in the final result. The number of units in the final result is obtained by multiplying the subtraction results from the first step.;Svaki broj oduzmemo od 10 i rezultat zapišemo desno od njega. Rezultat prvog broja križno dodamo drugom broju. Dobivena vrijednost je broj desetica finalnog rezultata. Broj jedinica finalnog rezultata dobije se tako da se međusobno pomnože rezultati oduzimanja iz prvog koraka.
 Help;Help;Pomoć
 F001;;Znamenke lijevo iste, suma desno 10
+F001Help01;;Pomnoži desne znamenke i upiši rezultat na desnoj strani
+F001Help02;;Dodaj 1 gornjoj lijevoj znamenci i pomnoži dobiveni broj sa donjom lijevom znamenkom te ga stavi na lijevu stranu rezultata

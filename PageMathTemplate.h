@@ -34,6 +34,7 @@ public:
         if (formula == "F001") {
             int n1 = 0; while (n1 == 0) n1 = rand() % 10;
             int n2 = 10 - n1;
+            int s1 = n1*n2;
             int z3 = 0; while (z3 == 0) z3 = rand() % 10;
             n1 += 10*z3;
             n2 += 10*z3;
@@ -41,6 +42,14 @@ public:
             gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
             gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
             gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+            gridControlPtr->add_helper_data("", S("F001Help01"),"*",1,1,1,1);
+            gridControlPtr->add_helper_data(
+                std::to_string(s1),
+                S("F001Help02"),
+                "*",
+                0,1,
+                0,1
+                );
         }
         recalcPositions();
     }
@@ -76,15 +85,6 @@ public:
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
         gridControlPtr = std::make_shared<RLGridBoard>(GBL_OPERACIJE_NAD_DVA_BROJA);
-
-        /*
-        gridControlPtr->add_grid_helper_message(std::make_shared<GridHelperMessage>(
-            "Pomnozi oznacene znamenke.",
-            1, 1, 1, 4.0f,
-            "*",
-            5, 1, 1, 4.0f
-        ));
-        */
 
         gridControlPtr->set_item_background_image("planck.png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
@@ -125,6 +125,13 @@ public:
     }
 
     bool processCommands() override {
+        CMDPtr cmd = gridControlPtr->processCommands();
+        if (!cmd) return false;
+
+        if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
+            gridControlPtr->show_helper_for_result();
+            return true;
+        }
         return false;
     }
 
