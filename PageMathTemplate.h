@@ -29,7 +29,8 @@ public:
 
     void init(const std::string& formula)
     {
-        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP, S("Help"), "help.png");
+        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
+        resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
         if (formula == "F001") {
             int n1 = 0; while (n1 == 0) n1 = rand() % 10;
             int n2 = 10 - n1;
@@ -38,8 +39,8 @@ public:
             n2 += 10*z3;
             auto res = n1*n2;
             gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
-            gridControlPtr->addButton(3, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr);
-            gridControlPtr->addButton(11, "SendResult.png", "comicbd.ttf", "", helpCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0xFF});
+            gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
+            gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         }
         recalcPositions();
     }
@@ -74,7 +75,7 @@ public:
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
-        gridControlPtr = std::make_shared<RLGridBoard>(GBL_MNOZENJE_DVA_BROJA);
+        gridControlPtr = std::make_shared<RLGridBoard>(GBL_OPERACIJE_NAD_DVA_BROJA);
 
         /*
         gridControlPtr->add_grid_helper_message(std::make_shared<GridHelperMessage>(
@@ -135,5 +136,5 @@ protected:
     RLGridBoardPtr gridControlPtr;
     RLXMLControlPtr statusBarPtr;
 
-    CMDPtr helpCmdPtr;
+    CMDPtr helpCmdPtr, resultCmdPtr;
 };;
