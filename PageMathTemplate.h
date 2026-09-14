@@ -42,13 +42,14 @@ public:
             gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
             gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
             gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
-            gridControlPtr->add_helper_data("", S("F001Help01"),"*",1,1,1,1);
+            gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
                 std::to_string(s1),
                 S("F001Help02"),
-                "*",
+                "",
                 0,1,
-                0,1
+                0,1,
+                0
                 );
         }
         recalcPositions();
