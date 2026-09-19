@@ -7,6 +7,7 @@
 // ****************************************************************
 // množenje dvoznamenkastih brojeva sa dvoznamenkastim
 
+#include <cstdint>
 #include <string>
 
 #include "RLFileListBrowser.h"
@@ -40,8 +41,12 @@ public:
             n2 += 10*z3;
             auto res = n1*n2;
             gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
-            gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
-            gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+            helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
+            helpButtonFlipEffectId = "flip-help-button-" +
+                                      std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
+            resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+            resultButtonPulsateEffectId = "pulsate-result-button-" +
+                                          std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
             gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
                 std::to_string(s1),
@@ -130,7 +135,26 @@ public:
         if (!cmd) return false;
 
         if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
+            effectsmanager.effects.erase(helpButtonFlipEffectId);
+            RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
+                helpButtonPtr->getFlipAnglePtr(),
+                helpButtonPtr->getFlipActivePtr(),
+                1500,
+                30.0f
+            );
+            effectsmanager.add(helpButtonFlipEffectId, effect, [](const std::string&) {});
             gridControlPtr->show_helper_for_result();
+            return true;
+        }
+        if (cmd->id == CmdID::CMD_SEND_RESULT) {
+            effectsmanager.effects.erase(resultButtonPulsateEffectId);
+            RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
+                resultButtonPtr->getPulsateScalePtr(),
+                resultButtonPtr->getPulsateActivePtr(),
+                900,
+                10.0f
+            );
+            effectsmanager.add(resultButtonPulsateEffectId, effect, [](const std::string&) {});
             return true;
         }
         return false;
@@ -145,4 +169,8 @@ protected:
     RLXMLControlPtr statusBarPtr;
 
     CMDPtr helpCmdPtr, resultCmdPtr;
+    RLDrawItemPtr helpButtonPtr;
+    RLDrawItemPtr resultButtonPtr;
+    std::string helpButtonFlipEffectId;
+    std::string resultButtonPulsateEffectId;
 };;
