@@ -52,7 +52,7 @@ public:
                                             std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
             gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
-                std::to_string(s1),
+                strprintf("%02i", s1),
                 S("F001Help02"),
                 "",
                 0,1,
@@ -170,24 +170,35 @@ public:
 protected:
     void showResultFeedback()
     {
+        const bool isResultCorrect = gridControlPtr->is_result_correct();
         *resultButtonPtr->paramsPtr = resultButtonParams;
         resultButtonPtr->paramsPtr->type = DIT_IMAGE;
         resultButtonPtr->paramsPtr->image_resource_name =
-            gridControlPtr->is_result_correct() ? "thick.png" : "x.png";
+            isResultCorrect ? "thick.png" : "x.png";
         resultButtonPtr->paramsPtr->cmdPtr.reset();
         resultButtonPtr->paramsPtr->bgcolor = std::make_shared<r::Color>(r::WHITE);
         resultButtonPtr->paramsPtr->border_thickness = 0;
 
         effectsmanager.effects.erase(resultFeedbackPulsateEffectId);
-        RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
+        RLEffectChainPtr effectChain = std::make_shared<RLEffectChain>();
+        effectChain->add(std::make_shared<RLPulsateEffect>(
             resultButtonPtr->getPulsateScalePtr(),
             resultButtonPtr->getPulsateActivePtr(),
             3000,
             25.0f
-        );
-        effectsmanager.add(
+        ));
+        if (!isResultCorrect) {
+            const RLDrawItemPtr resultItem = gridControlPtr->get_result_draw_item();
+            effectChain->add(std::make_shared<RLPulsateEffect>(
+                resultItem->getPulsateScalePtr(),
+                resultItem->getPulsateActivePtr(),
+                600,
+                6.0f
+            ));
+        }
+        effectsmanager.addChain(
             resultFeedbackPulsateEffectId,
-            effect,
+            effectChain,
             [this](const std::string&) {
                 *resultButtonPtr->paramsPtr = resultButtonParams;
                 resultButtonPtr->bRedraw = true;
