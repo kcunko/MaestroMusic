@@ -45,8 +45,11 @@ public:
             helpButtonFlipEffectId = "flip-help-button-" +
                                       std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
             resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+            resultButtonParams = *resultButtonPtr->paramsPtr;
             resultButtonPulsateEffectId = "pulsate-result-button-" +
                                           std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
+            resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
+                                            std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
             gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
                 std::to_string(s1),
@@ -151,16 +154,47 @@ public:
             RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
                 resultButtonPtr->getPulsateScalePtr(),
                 resultButtonPtr->getPulsateActivePtr(),
-                900,
-                10.0f
+                300,
+                4.0f
             );
-            effectsmanager.add(resultButtonPulsateEffectId, effect, [](const std::string&) {});
+            effectsmanager.add(
+                resultButtonPulsateEffectId,
+                effect,
+                [this](const std::string&) { showResultFeedback(); }
+            );
             return true;
         }
         return false;
     }
 
 protected:
+    void showResultFeedback()
+    {
+        *resultButtonPtr->paramsPtr = resultButtonParams;
+        resultButtonPtr->paramsPtr->type = DIT_IMAGE;
+        resultButtonPtr->paramsPtr->image_resource_name =
+            gridControlPtr->is_result_correct() ? "thick.png" : "x.png";
+        resultButtonPtr->paramsPtr->cmdPtr.reset();
+        resultButtonPtr->paramsPtr->bgcolor = std::make_shared<r::Color>(r::WHITE);
+        resultButtonPtr->paramsPtr->border_thickness = 0;
+
+        effectsmanager.effects.erase(resultFeedbackPulsateEffectId);
+        RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
+            resultButtonPtr->getPulsateScalePtr(),
+            resultButtonPtr->getPulsateActivePtr(),
+            3000,
+            25.0f
+        );
+        effectsmanager.add(
+            resultFeedbackPulsateEffectId,
+            effect,
+            [this](const std::string&) {
+                *resultButtonPtr->paramsPtr = resultButtonParams;
+                resultButtonPtr->bRedraw = true;
+            }
+        );
+    }
+
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;
     RLXMLControlPtr messageDescBannerPtr;
@@ -171,6 +205,8 @@ protected:
     CMDPtr helpCmdPtr, resultCmdPtr;
     RLDrawItemPtr helpButtonPtr;
     RLDrawItemPtr resultButtonPtr;
+    RLDrawItemParams resultButtonParams;
     std::string helpButtonFlipEffectId;
     std::string resultButtonPulsateEffectId;
+    std::string resultFeedbackPulsateEffectId;
 };;
