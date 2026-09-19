@@ -29,7 +29,7 @@
 class PageMathTemplate : public RLPage {
 public:
 
-    void set_random_numbers()
+    void set_random_numbers(bool animateChanges = false)
     {
         if (formula == "F001") {
             std::srand(static_cast<unsigned int>(std::time(nullptr)));
@@ -40,8 +40,14 @@ public:
             n1 += 10*z3;
             n2 += 10*z3;
             auto res = n1*n2;
+            gridControlPtr->clear_grid_helper_messages();
             gridControlPtr->reset_helper_data();
-            gridControlPtr->set_values(std::to_string(n1), std::to_string(n2), std::to_string(n1*n2));
+            gridControlPtr->set_values(
+                std::to_string(n1),
+                std::to_string(n2),
+                std::to_string(n1*n2),
+                animateChanges
+            );
             gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
                 strprintf("%02i", s1),
@@ -214,7 +220,7 @@ protected:
             [this, isResultCorrect](const std::string&) {
                 *resultButtonPtr->paramsPtr = resultButtonParams;
                 if (isResultCorrect) {
-                    set_random_numbers();
+                    set_random_numbers(true);
                 }
                 resultButtonPtr->bRedraw = true;
             }
