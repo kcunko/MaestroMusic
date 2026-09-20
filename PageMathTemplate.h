@@ -30,7 +30,7 @@ public:
 
     void set_random_numbers(bool animateChanges = false)
     {
-        if (formula == "F001") {
+        if (formula == "M0102") {
             static std::mt19937 randomEngine(std::random_device{}());
             static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
 
@@ -48,13 +48,57 @@ public:
                 std::to_string(n1*n2),
                 animateChanges
             );
-            gridControlPtr->add_helper_data("", S("F001Help01"),"",1,1,1,1, 999);
+            gridControlPtr->add_helper_data("", S("M0102Help01"),"",1,1,1,1, 999);
             gridControlPtr->add_helper_data(
                 strprintf("%02i", s1),
-                S("F001Help02"),
+                S("M0102Help02"),
                 "",
                 0,1,
                 0,1,
+                0
+                );
+        } else if (formula == "M0103") {
+            static std::mt19937 randomEngine(std::random_device{}());
+            static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+            static std::uniform_int_distribution<int> nonZero2Num(10, 19);
+
+            int n1 = nonZeroDigit(randomEngine);
+            int n2 = 10 - n1;
+            int s1 = n1*n2;
+            int z3 = nonZero2Num(randomEngine);
+            n1 += 10*z3;
+            n2 += 10*z3;
+            gridControlPtr->clear_grid_helper_messages();
+            gridControlPtr->reset_helper_data();
+            gridControlPtr->set_values(
+                std::to_string(n1),
+                std::to_string(n2),
+                std::to_string(n1*n2),
+                animateChanges
+            );
+            gridControlPtr->add_helper_data("", S("M0103Help01"),"",2,1,2,1, 999);
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", s1),
+                S("M0103Help02"),
+                "",
+                0,2,
+                0,2,
+                0
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", s1),
+                S("M0103Help03"),
+                "",
+                0,2,
+                0,2,
+                0
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", s1),
+                S("M0103Help04"),
+                "",
+                0,2,
+                0,2,
                 0
                 );
         }
@@ -65,19 +109,19 @@ public:
         this->formula = formula;
         helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
         resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
-        if (formula == "F001") {
-            set_random_numbers();
 
-            helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
-            helpButtonFlipEffectId = "flip-help-button-" +
-                                      std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
-            resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
-            resultButtonParams = *resultButtonPtr->paramsPtr;
-            resultButtonPulsateEffectId = "pulsate-result-button-" +
-                                          std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
-            resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
-                                            std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
-        }
+        set_random_numbers();
+
+        helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
+        helpButtonFlipEffectId = "flip-help-button-" +
+                                  std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
+        resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonParams = *resultButtonPtr->paramsPtr;
+        resultButtonPulsateEffectId = "pulsate-result-button-" +
+                                      std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
+        resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
+                                        std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
+
         recalcPositions();
         startEntranceEffects();
     }
@@ -94,8 +138,9 @@ public:
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
         const std::string& mbs = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,250,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text></div>)",
-            S("F001Title").c_str()
+            R"(<div align="center" padding="15px" bgcolor="205,250,205"><text font="comicbd.ttf" height="4sc" align="center">%s %s</text></div>)",
+            formula.substr(0,3).c_str(),
+            S(strprintf("%sTitle", formula.c_str())).c_str()
         );
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
@@ -106,8 +151,10 @@ public:
             std::string sid = strprintf("%sHelp%02i", formula.c_str(), pos);
             std::string s = S(sid);
             if (s == sid) break;
-            if (!steps.empty()) steps += "|";
-            steps += strprintf("%i) %s", pos, s.c_str());
+            if (s.substr(0, 4) != "TIP-") {
+                if (!steps.empty()) steps += "|";
+                steps += strprintf("%i) %s", pos, s.c_str());
+            }
             pos++;
         }
 
@@ -120,7 +167,7 @@ public:
 
         const std::string& mbs3 = strprintf(
             R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
-            S("F001Rule").c_str()
+            S(strprintf("%sRule", formula.c_str())).c_str()
         );
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
@@ -201,10 +248,10 @@ protected:
         RLEffectPtr effect = std::make_shared<RLEffect>(ACCELERATED);
         effect->unfoldTop(drawRectPtr, durationMs);
         effectsmanager.add(
-            effectId,
+            formula + "-" + effectId,
             effect,
-            [this](const std::string& completedEffectId) {
-                onEffectFinished(completedEffectId);
+            [this, effectId](const std::string&) {
+                onEffectFinished(effectId);
             }
         );
     }

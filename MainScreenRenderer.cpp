@@ -3,11 +3,17 @@
 //
 
 #include "MainScreenRenderer.h"
-#include "PageF01x02.h"
+#include "PageMathTemplate.h"
 
 void MainScreenRenderer::initializePages()
 {
-    RLPageDo10Ptr pPtr = std::make_shared<PageF01x02>(
-        "F001", r::Rectangle{0, 0, float(screenW), float(screenH)});
+    auto pPtr = std::make_shared<PageMathTemplate>(
+        "M0102", r::Rectangle{0, 0, float(screenW), float(screenH)});
+    pPtr->init();
+    addPage(pPtr);
+
+    pPtr = std::make_shared<PageMathTemplate>(
+        "M0103", r::Rectangle{0, 0, float(screenW), float(screenH)});
+    pPtr->init();
     addPage(pPtr);
 }
