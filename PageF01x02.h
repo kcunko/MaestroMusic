@@ -28,9 +28,9 @@
 class PageF01x02 : public PageMathTemplate{
 
 public:
-    PageF01x02(const std::string& name, r::Rectangle position) : PageMathTemplate(name, position)
+    PageF01x02(const std::string& formula, r::Rectangle position) : PageMathTemplate(formula, position)
     {
-        init("F001");
+        init();
     }
 
 };

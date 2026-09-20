@@ -7,8 +7,7 @@
 
 void MainScreenRenderer::initializePages()
 {
-    auto title = S("Number up to 10");
     RLPageDo10Ptr pPtr = std::make_shared<PageF01x02>(
-        title, r::Rectangle{0, 0, float(screenW), float(screenH)});
-    addPage(title, pPtr);
+        "F001", r::Rectangle{0, 0, float(screenW), float(screenH)});
+    addPage(pPtr);
 }

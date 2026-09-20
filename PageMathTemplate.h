@@ -8,8 +8,7 @@
 // množenje dvoznamenkastih brojeva sa dvoznamenkastim
 
 #include <cstdint>
-#include <cstdlib>
-#include <ctime>
+#include <random>
 #include <string>
 
 #include "RLFileListBrowser.h"
@@ -32,14 +31,15 @@ public:
     void set_random_numbers(bool animateChanges = false)
     {
         if (formula == "F001") {
-            std::srand(static_cast<unsigned int>(std::time(nullptr)));
-            int n1 = 0; while (n1 == 0) n1 = rand() % 10;
+            static std::mt19937 randomEngine(std::random_device{}());
+            static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+
+            int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
             int s1 = n1*n2;
-            int z3 = 0; while (z3 == 0) z3 = rand() % 10;
+            int z3 = nonZeroDigit(randomEngine);
             n1 += 10*z3;
             n2 += 10*z3;
-            auto res = n1*n2;
             gridControlPtr->clear_grid_helper_messages();
             gridControlPtr->reset_helper_data();
             gridControlPtr->set_values(
@@ -60,7 +60,7 @@ public:
         }
     }
 
-    void init(const std::string& formula)
+    void init()
     {
         this->formula = formula;
         helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
@@ -79,9 +79,12 @@ public:
                                             std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
         }
         recalcPositions();
+        startEntranceEffects();
     }
 
-    PageMathTemplate(const std::string& name, r::Rectangle position) : RLPage(name, position) {
+    PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
+
+        this->formula = formula;
 
         const std::string& tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
@@ -97,9 +100,20 @@ public:
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
 
+        std::string steps;
+        int pos = 1;
+        while (true) {
+            std::string sid = strprintf("%sHelp%02i", formula.c_str(), pos);
+            std::string s = S(sid);
+            if (s == sid) break;
+            if (!steps.empty()) steps += "|";
+            steps += strprintf("%i) %s", pos, s.c_str());
+            pos++;
+        }
+
         const std::string& mbs2 = strprintf(
             R"(<div align="center" margin="15px" padding="15px" bgcolor="235,250,225"><text font="comicbd.ttf" height="3sc" bullets="true" align="center">%s</text></div>)",
-            S("F001Desc").c_str()
+            steps.c_str()
         );
         messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
         addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
@@ -122,33 +136,15 @@ public:
 
         recalcPositions();
 
-        RLEffectPtr ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(titleBannerPtr->drawRectPtr, 1180);
-        effectsmanager.add("unfoldtitle2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldtitle2nd"));
-
-        ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(messageTitleBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagetitle2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
-
-        ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(messageDescBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagedesc2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
-
-        ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(messageRuleBannerPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmessagerule2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
-
-        ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(gridControlPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldmath2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
-
-        ePtr = std::make_shared<RLEffect>(ACCELERATED);
-        ePtr->unfoldTop(statusBarPtr->drawRectPtr, 990);
-        effectsmanager.add("unfoldstatus2nd", ePtr, std::bind(&PageMathTemplate::onEffectFinished, this, "unfoldmessage2nd"));
     }
 
     void onEffectFinished(const std::string& ef)
     {
+        /*
+        if (ef == "unfoldmath2nd") {
+            set_random_numbers(true);
+        }
+        */
     }
 
     bool processCommands() override {
@@ -186,6 +182,33 @@ public:
     }
 
 protected:
+    void startEntranceEffects()
+    {
+        startUnfoldEffect("unfoldtitle2nd", titleBannerPtr->drawRectPtr, 1180);
+        startUnfoldEffect("unfoldmessagetitle2nd", messageTitleBannerPtr->drawRectPtr, 990);
+        startUnfoldEffect("unfoldmessagedesc2nd", messageDescBannerPtr->drawRectPtr, 990);
+        startUnfoldEffect("unfoldmessagerule2nd", messageRuleBannerPtr->drawRectPtr, 990);
+        startUnfoldEffect("unfoldmath2nd", gridControlPtr->drawRectPtr, 990);
+        startUnfoldEffect("unfoldstatus2nd", statusBarPtr->drawRectPtr, 990);
+    }
+
+    void startUnfoldEffect(
+        const std::string& effectId,
+        const RectanglePtr& drawRectPtr,
+        int durationMs
+    )
+    {
+        RLEffectPtr effect = std::make_shared<RLEffect>(ACCELERATED);
+        effect->unfoldTop(drawRectPtr, durationMs);
+        effectsmanager.add(
+            effectId,
+            effect,
+            [this](const std::string& completedEffectId) {
+                onEffectFinished(completedEffectId);
+            }
+        );
+    }
+
     void showResultFeedback()
     {
         const bool isResultCorrect = gridControlPtr->is_result_correct();
