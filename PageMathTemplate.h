@@ -24,13 +24,124 @@
 #include "StringsManager.h"
 #include "FileLoader.h"
 
+#include "commands.h"
 
 class PageMathTemplate : public RLPage {
 public:
 
+    PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
+
+        this->formula = formula;
+        stringmanager.getIdsStartingWith(formula, formula_variants, 5);
+        formula_variant_position = 0;
+        formula_variant = formula_variants[formula_variant_position].substr(0,5);
+
+        const std::string& tbs = strprintf(
+            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
+            APP_ICON, APP_NAME, APP_VERSION
+            );
+        titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
+        addControl(titleBannerPtr, RLPlacement::PL_TOP);
+
+        std::string mbs = strprintf(
+            R"(<div align="center" padding="15px" bgcolor="205,250,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+            formula.c_str()
+        );
+
+        mbs += strprintf(
+            R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
+            S(strprintf("%sTitle", formula_variant.c_str())).c_str()
+        );
+
+        if (formula_variants.size()>1) {
+
+            if (formula_variant_position>0) {
+                mbs += strprintf(R"(<button margin-left="1sc" height="2sc" align="center" icon="left.png" cmd="%i"></button>)",
+                    CMD_PREVIOUS
+                );
+            }
+
+            mbs += strprintf(
+                R"(<text font="comicbd.ttf" height="3sc" align="center">(%i/%i)</text>)",
+                formula_variant_position+1, formula_variants.size()
+            );
+
+            if (formula_variant_position+1<formula_variants.size()) {
+                mbs += strprintf(R"(<button margin-left="1sc" height="2sc" align="center" icon="right.png" cmd="%i"></button>)",
+                    CMD_NEXT
+                );
+            }
+        }
+
+        mbs += "</div>";
+
+        messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
+        addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
+
+        std::string steps;
+        int pos = 1;
+        while (true) {
+            std::string sid = strprintf("%sHelp%02i", formula_variant.c_str(), pos);
+            std::string s = S(sid);
+            if (s == sid) break;
+            if (s.substr(0, 4) != "TIP-") {
+                if (!steps.empty()) steps += "|";
+                steps += strprintf("%i) %s", pos, s.c_str());
+            }
+            pos++;
+        }
+
+        const std::string& mbs2 = strprintf(
+            R"(<div align="center" margin="15px" padding="15px" bgcolor="235,250,225"><text font="comicbd.ttf" height="3sc" bullets="true" align="center">%s</text></div>)",
+            steps.c_str()
+        );
+        messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
+        addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
+
+        const std::string& mbs3 = strprintf(
+            R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
+            S(strprintf("%sRule", formula_variant.c_str())).c_str()
+        );
+        messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
+        addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
+
+        gridControlPtr = std::make_shared<RLGridBoard>(GBL_OPERACIJE_NAD_DVA_BROJA);
+
+        gridControlPtr->set_item_background_image("planck.png");
+        addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
+
+        const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
+        statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
+        addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
+
+        recalcPositions();
+
+    }
+
+    void init()
+    {
+        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
+        resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
+
+        set_random_numbers();
+
+        helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
+        helpButtonFlipEffectId = "flip-help-button-" +
+                                  std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
+        resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonParams = *resultButtonPtr->paramsPtr;
+        resultButtonPulsateEffectId = "pulsate-result-button-" +
+                                      std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
+        resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
+                                        std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
+
+        recalcPositions();
+        startEntranceEffects();
+    }
+
     void set_random_numbers(bool animateChanges = false)
     {
-        if (formula == "M0102") {
+        if (formula_variant == "M0102") {
             static std::mt19937 randomEngine(std::random_device{}());
             static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
 
@@ -57,7 +168,7 @@ public:
                 0,1,
                 0
                 );
-        } else if (formula == "M0103") {
+        } else if (formula_variant == "M0103") {
             static std::mt19937 randomEngine(std::random_device{}());
             static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
             static std::uniform_int_distribution<int> nonZero2Num(10, 19);
@@ -104,99 +215,21 @@ public:
         }
     }
 
-    void init()
+    bool processInput(const RLInputData& input) override
     {
-        this->formula = formula;
-        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
-        resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
-
-        set_random_numbers();
-
-        helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
-        helpButtonFlipEffectId = "flip-help-button-" +
-                                  std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
-        resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
-        resultButtonParams = *resultButtonPtr->paramsPtr;
-        resultButtonPulsateEffectId = "pulsate-result-button-" +
-                                      std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
-        resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
-                                        std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
-
-        recalcPositions();
-        startEntranceEffects();
-    }
-
-    PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
-
-        this->formula = formula;
-
-        const std::string& tbs = strprintf(
-            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
-            APP_ICON, APP_NAME, APP_VERSION
-            );
-        titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
-        addControl(titleBannerPtr, RLPlacement::PL_TOP);
-
-        const std::string& mbs = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,250,205"><text font="comicbd.ttf" height="4sc" align="center">%s %s</text></div>)",
-            formula.substr(0,3).c_str(),
-            S(strprintf("%sTitle", formula.c_str())).c_str()
-        );
-        messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
-        addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
-
-        std::string steps;
-        int pos = 1;
-        while (true) {
-            std::string sid = strprintf("%sHelp%02i", formula.c_str(), pos);
-            std::string s = S(sid);
-            if (s == sid) break;
-            if (s.substr(0, 4) != "TIP-") {
-                if (!steps.empty()) steps += "|";
-                steps += strprintf("%i) %s", pos, s.c_str());
-            }
-            pos++;
+        if (input.submit && gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus) {
+            cmdmanager.add(resultCmdPtr);
+            return true;
         }
-
-        const std::string& mbs2 = strprintf(
-            R"(<div align="center" margin="15px" padding="15px" bgcolor="235,250,225"><text font="comicbd.ttf" height="3sc" bullets="true" align="center">%s</text></div>)",
-            steps.c_str()
-        );
-        messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
-        addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
-
-        const std::string& mbs3 = strprintf(
-            R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
-            S(strprintf("%sRule", formula.c_str())).c_str()
-        );
-        messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
-        addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
-
-        gridControlPtr = std::make_shared<RLGridBoard>(GBL_OPERACIJE_NAD_DVA_BROJA);
-
-        gridControlPtr->set_item_background_image("planck.png");
-        addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
-
-        const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
-        statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
-        addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
-
-        recalcPositions();
-
+        return RLPage::processInput(input);
     }
 
-    void onEffectFinished(const std::string& ef)
-    {
-        /*
-        if (ef == "unfoldmath2nd") {
-            set_random_numbers(true);
-        }
-        */
-    }
+    CMDPtr processCommands() override {
+        CMDPtr cmd = messageTitleBannerPtr->processCommands();
+        if (cmd) return cmd;
 
-    bool processCommands() override {
-        CMDPtr cmd = gridControlPtr->processCommands();
-        if (!cmd) return false;
+        cmd = gridControlPtr->processCommands();
+        if (!cmd) return nullptr;
 
         if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
             effectsmanager.effects.erase(helpButtonFlipEffectId);
@@ -208,9 +241,8 @@ public:
             );
             effectsmanager.add(helpButtonFlipEffectId, effect, [](const std::string&) {});
             gridControlPtr->show_helper_for_result();
-            return true;
-        }
-        if (cmd->id == CmdID::CMD_SEND_RESULT) {
+            return nullptr;
+        } else if (cmd->id == CmdID::CMD_SEND_RESULT) {
             effectsmanager.effects.erase(resultButtonPulsateEffectId);
             RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
                 resultButtonPtr->getPulsateScalePtr(),
@@ -223,9 +255,21 @@ public:
                 effect,
                 [this](const std::string&) { showResultFeedback(); }
             );
-            return true;
+            return nullptr;
+        } else if (cmd->id == CmdID::CMD_NEXT) {
+
+            return nullptr;
         }
-        return false;
+        return cmd;
+    }
+
+    void onEffectFinished(const std::string& ef)
+    {
+        /*
+        if (ef == "unfoldmath2nd") {
+            set_random_numbers(true);
+        }
+        */
     }
 
 protected:
@@ -311,5 +355,9 @@ protected:
     std::string helpButtonFlipEffectId;
     std::string resultButtonPulsateEffectId;
     std::string resultFeedbackPulsateEffectId;
+
     std::string formula;
+    std::string formula_variant;
+    int formula_variant_position = 0;
+    std::vector<std::string> formula_variants;
 };

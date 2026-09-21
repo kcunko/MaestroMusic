@@ -1,0 +1,15 @@
+//
+// Created by kresi on 20.9.2026..
+//
+
+#ifndef MAESTROVEDICMATH_COMMANDS_H
+#define MAESTROVEDICMATH_COMMANDS_H
+
+typedef enum CmdID {
+    CMD_HELP_WITH_ANSWER,
+    CMD_SEND_RESULT,
+    CMD_PREVIOUS,
+    CMD_NEXT
+} CmdID;
+
+#endif //MAESTROVEDICMATH_COMMANDS_H
