@@ -117,6 +117,8 @@ public:
                 0,2,
                 0
                 );
+        } else if (formula_variant == "M0202") {
+
         }
     }
 
@@ -195,7 +197,7 @@ protected:
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
         std::string mbs = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,250,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
             formula.c_str()
         );
 
@@ -256,9 +258,10 @@ protected:
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
-        gridControlPtr = std::make_shared<RLGridBoard>(GBL_OPERACIJE_NAD_DVA_BROJA);
-
-        gridControlPtr->set_item_background_image("planck.png");
+        auto layout = GBL_DVA_BROJA_I_REZULTAT;
+        if (formula == "M02") layout = GBL_DVA_BROJA_HELPERI_DESNO_MEDUREZULTATI_DOLJE_REZULTAT;
+        gridControlPtr = std::make_shared<RLGridBoard>(layout);
+        gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
         const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
@@ -278,7 +281,7 @@ protected:
         helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
-        resultButtonPtr = gridControlPtr->addButton(23, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-1 , "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
                                       std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));

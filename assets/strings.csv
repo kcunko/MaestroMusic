@@ -1,13 +1,20 @@
 ID;EN;HR
 VedicMath;VedicMath;Vedematika
 Help;Help;Pomoć
-M0102Title;;Množenje dvoznamenkastih brojeva sa dvoznamenkastim
+M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
 M0102Help01;;Pomnoži desne znamenke i upiši dvoznamenkasti rezultat (dodaj nulu na početku ako je manji od 10).
 M0102Help02;;Dodaj 1 gornjoj lijevoj znamenci, pomnoži dobiveni broj sa donjom lijevom znamenkom te ga stavi na lijevu stranu rezultata.
-M0103Title;;Množenje troznamenkastih brojeva sa troznamenkastim
+M0103Title;;"Prva formula za množenje" - troznamenkasti brojevi
 M0103Rule;;Uvijet: Prve dvije znamenke na lijevoj strani moraju biti iste na oba broja i suma zadnjih znamenaka mora biti 10.
 M0103Help01;;Pomnoži znamenke na desnom kraju svakog broja i upiši dvoznamenkasti rezultat (dodaj nulu na početku ako je manji od 10).
 M0103Help02;;Dodaj 1 broju od prve dvije znamenke gornjeg broja i pomnoži dobiveni broj sa brojem od prve dvije znamenke donjeg broja te ga stavi na lijevu stranu rezultata.
 M0103Help03;;TIP-(X+1)*X je isto što X*X+X.
 M0103Help04;;TIP-Formula za kvadriranje: (kvadrat prve znamenke * 10 + dvostruki umnožak prve i druge znamenke) * 10 + kvadrat zadnje znamenke.
+M0202Title;;"Druga formula za množenje" - dvoznamenkasti brojevi blizu 100
+M0202Rule;;Uvijet: da su oba broja blizu 100 (+-25)
+M0202Help01;;Od prvog broja oduzmi 100 i upiši rezultat desno od prvog broja
+M0202Help02;;Od drugog broja oduzmi 100 i upiši rezultat desno od drugog broja
+M0202Help03;;Pomnoži oba rezultata i upiši umnožak ispod rezultata drugog broja
+M0202Help04;;Oduzmi rezultat prvog broja od drugog broja ili rezultat drugog broja od prvog i upiši ga ispod drugog broja
+M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa 100 i zbroji sa desnim rezultatom
