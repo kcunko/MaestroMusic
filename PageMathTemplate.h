@@ -27,13 +27,64 @@
 
 #include "commands.h"
 
+class helper_factors {
+public:
+    helper_factors(int b, const std::string& s) {
+        basestr = std::to_string(b);
+        base = b;
+        factorstr = s;
+    }
+    int base;
+    std::string basestr;
+    std::string factorstr;
+};
+
 class PageMathTemplate : public RLPage {
 public:
 
     PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
 
         this->formula = formula;
-        stringmanager.getIdsStartingWith(formula, formula_variants, 5);
+        if (formula == "M02") {
+            formula_variants.clear();
+            for (int i = 0; i<10; i++) {
+                formula_variants.emplace_back(strprintf("M0202%02i", i));
+                switch (i) {
+                    case 0:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(100, "100"));
+                        break;
+                    case 1:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(50, "100/2"));
+                        break;
+                    case 2:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(150, "300/2"));
+                        break;
+                    case 3:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(200, "200"));
+                        break;
+                    case 4:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(250, "500/2"));
+                        break;
+                    case 5:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(300, "300"));
+                        break;
+                    case 6:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(350, "700/2"));
+                        break;
+                    case 7:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(400, "400"));
+                        break;
+                    case 8:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(450, "900/2"));
+                        break;
+                    case 9:
+                        helper_factors_list.emplace_back(std::make_shared<helper_factors>(500, "500"));
+                        break;
+                }
+            }
+        } else {
+            stringmanager.getIdsStartingWith(formula, formula_variants, 5);
+        }
         formula_variant_position = 0;
         formula_variant = formula_variants[formula_variant_position].substr(0,5);
         buildVariantControls();
@@ -42,6 +93,27 @@ public:
     void init()
     {
         initializeVariantControls();
+    }
+
+    std::string RT(const std::string& mstr, const std::map<std::string, std::string>& tokens) {
+        std::string str = mstr;
+        for (auto& token : tokens) {
+            size_t pos = str.find(token.first);
+            if (pos != std::string::npos) {
+                str.replace(pos, token.first.length(), token.second);
+            }
+        }
+        return str;
+    }
+
+    void get_tokens(std::map<std::string, std::string>& tokens)
+    {
+        tokens.clear();
+        if (formula == "M02") {
+            auto hfPtr = helper_factors_list.at(formula_variant_position);
+            tokens["{base}"] = hfPtr->basestr;
+            tokens["{factor}"] = hfPtr->factorstr;
+        }
     }
 
     void set_random_numbers(bool animateChanges = false)
@@ -59,16 +131,20 @@ public:
             gridControlPtr->clear_grid_helper_messages();
             gridControlPtr->reset_helper_data();
             gridControlPtr->set_values(
+                0,
                 std::to_string(n1),
+                8,
                 std::to_string(n2),
+                16,
                 std::to_string(n1*n2),
                 animateChanges
             );
-            gridControlPtr->add_helper_data("", S("M0102Help01"),"",1,1,1,1, 999);
+            gridControlPtr->add_helper_data(strprintf("%02i", s1), S("M0102Help01"), "", 0, 8, 16, 1, 1, 1, 1, 999);
             gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
+                std::to_string(n1*n2),
                 S("M0102Help02"),
                 "",
+                0, 8, 16,
                 0,1,
                 0,1,
                 0
@@ -77,7 +153,6 @@ public:
             static std::mt19937 randomEngine(std::random_device{}());
             static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
             static std::uniform_int_distribution<int> nonZero2Num(10, 19);
-
             int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
             int s1 = n1*n2;
@@ -87,38 +162,130 @@ public:
             gridControlPtr->clear_grid_helper_messages();
             gridControlPtr->reset_helper_data();
             gridControlPtr->set_values(
+                0,
                 std::to_string(n1),
+                8,
                 std::to_string(n2),
+                16,
                 std::to_string(n1*n2),
                 animateChanges
             );
-            gridControlPtr->add_helper_data("", S("M0103Help01"),"",2,1,2,1, 999);
+            gridControlPtr->add_helper_data(strprintf("%02i", s1), S("M0103Help01"), "", 0, 8, 16, 2, 1, 2, 1, 999);
             gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
+                std::to_string(n1*n2),
                 S("M0103Help02"),
                 "",
+                0, 8, 16,
                 0,2,
                 0,2,
                 0
-                );
+            );
             gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
+                std::to_string(n1*n2),
                 S("M0103Help03"),
                 "",
+                0, 8, 16,
                 0,2,
                 0,2,
                 0
-                );
+            );
             gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
+                std::to_string(n1*n2),
                 S("M0103Help04"),
                 "",
+                0, 8, 16,
                 0,2,
                 0,2,
                 0
                 );
-        } else if (formula_variant == "M0202") {
+        } else if (formula_variant.substr(0, 5) == "M0202") {
 
+            std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
+
+            static std::mt19937 randomEngine(std::random_device{}());
+            static std::uniform_int_distribution<int> nonZeroDigit(1, 25);
+            static std::uniform_int_distribution<int> plusminus(0, 1);
+            int f1, f2;
+            f1 = 1; f2 = 1;
+            if (plusminus(randomEngine)>0) f1 = -1;
+            if (plusminus(randomEngine)>0) f2 = -1;
+            int n1 = hfPtr->base - nonZeroDigit(randomEngine) * f1;
+            int n2 = hfPtr->base - nonZeroDigit(randomEngine) * f2;
+            int res1 = n1 - hfPtr->base;
+            int res2 = n2 - hfPtr->base;
+            int res3 = res1*res2;
+            int res4 = n1+res2;
+            int res = n1*n2;
+
+            gridControlPtr->clear_grid_helper_messages();
+            gridControlPtr->reset_helper_data();
+            gridControlPtr->set_values(
+                0,
+                std::to_string(n1),
+                8,
+                std::to_string(n2),
+                25,
+                std::to_string(n1*n2),
+                animateChanges
+            );
+
+            std::map<std::string, std::string> tokens;
+            get_tokens(tokens);
+
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res1),
+                RT(S("M0202Help01"), tokens),
+                "",
+                0, 0, 5,
+                0,10,
+                0,10,
+                999
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res2),
+                RT(S("M0202Help02"), tokens),
+                "",
+                8, 8, 13,
+                0,10,
+                0,10,
+                999
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res3),
+                S("M0202Help03"),
+                "",
+                5, 13, 21,
+                0,10,
+                0,10,
+                999
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res4),
+                S("M0202Help04"),
+                "",
+                0, 13, 16,
+                0,10,
+                0,10,
+                999
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res4),
+                S("M0202Help04"),
+                "",
+                5, 8, 16,
+                0,10,
+                0,10,
+                999
+                );
+            gridControlPtr->add_helper_data(
+                strprintf("%i", res),
+                RT(S("M0202Help05"), tokens),
+                "",
+                16, 21, 25,
+                0,5,
+                0,5,
+                999
+                );
         }
     }
 
@@ -201,9 +368,12 @@ protected:
             formula.c_str()
         );
 
+        std::map<std::string, std::string> tokens;
+        get_tokens(tokens);
+
         mbs += strprintf(
             R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
-            S(strprintf("%sTitle", formula_variant.c_str())).c_str()
+            RT(S(strprintf("%sTitle", formula_variant.c_str())),tokens).c_str()
         );
 
         if (formula_variants.size()>1) {
@@ -235,7 +405,7 @@ protected:
         int pos = 1;
         while (true) {
             std::string sid = strprintf("%sHelp%02i", formula_variant.c_str(), pos);
-            std::string s = S(sid);
+            std::string s = RT(S(sid),tokens);
             if (s == sid) break;
             if (s.substr(0, 4) != "TIP-") {
                 if (!steps.empty()) steps += "|";
@@ -253,7 +423,7 @@ protected:
 
         const std::string& mbs3 = strprintf(
             R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
-            S(strprintf("%sRule", formula_variant.c_str())).c_str()
+            RT(S(strprintf("%sRule", formula_variant.c_str())),tokens).c_str()
         );
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
@@ -526,4 +696,5 @@ protected:
     std::string formula_variant;
     int formula_variant_position = 0;
     std::vector<std::string> formula_variants;
+    std::vector<std::shared_ptr<helper_factors>> helper_factors_list;
 };
