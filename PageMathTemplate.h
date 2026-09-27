@@ -151,8 +151,13 @@ public:
                 );
         } else if (formula_variant == "M0103") {
             static std::mt19937 randomEngine(std::random_device{}());
-            static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
-            static std::uniform_int_distribution<int> nonZero2Num(10, 19);
+            std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+
+            int maxo;
+            if (level == 0) maxo = 14;
+            else if (level == 1) maxo = 50;
+            else maxo = 99;
+            std::uniform_int_distribution<int> nonZero2Num(10, maxo);
             int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
             int s1 = n1*n2;
@@ -202,8 +207,12 @@ public:
 
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
 
+            int maxo;
+            if (level == 0) maxo = 9;
+            else if (level == 1) maxo = 15;
+            else maxo = 25;
             static std::mt19937 randomEngine(std::random_device{}());
-            static std::uniform_int_distribution<int> nonZeroDigit(1, 25);
+            std::uniform_int_distribution<int> nonZeroDigit(1, maxo);
             static std::uniform_int_distribution<int> plusminus(0, 1);
             int f1, f2;
             f1 = 1; f2 = 1;
@@ -340,6 +349,24 @@ public:
                 [this](const std::string&) { showResultFeedback(); }
             );
             return nullptr;
+        } else if (cmd->id == CmdID::CMD_CHANGE_LEVEL) {
+            level = (level + 1) % static_cast<int>(levelNames.size());
+            const std::string& levelName = levelNames.at(level);
+            effectsmanager.effects.erase(levelButtonFlipEffectId);
+            effectsmanager.add(
+                levelButtonFlipEffectId,
+                std::make_shared<RLFlipAndChangeEffect>(
+                    levelButtonPtr->getFlipAnglePtr(),
+                    levelButtonPtr->getFlipActivePtr(),
+                    450,
+                    [levelButton = levelButtonPtr, levelName]() {
+                        levelButton->setText(levelName);
+                    }
+                ),
+                [](const std::string&) {}
+            );
+            set_random_numbers(true);
+            return nullptr;
         }
         return cmd;
     }
@@ -445,12 +472,21 @@ protected:
     {
         helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
         resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
+        levelCmdPtr = std::make_shared<CMD>(CmdID::CMD_CHANGE_LEVEL, "", "");
+        boost::split(levelNames, S("Level"), boost::is_any_of("|"));
+        if (levelNames.empty()) {
+            throw std::runtime_error("Level localization must define at least one level.");
+        }
+        if (level >= static_cast<int>(levelNames.size())) {
+            level = 0;
+        }
 
         set_random_numbers();
 
         helpButtonPtr = gridControlPtr->addButton(6, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_RIGHT, 2, 0, {128, 128, 128, 0x50});
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
+
         resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_HMIDDLE | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
@@ -458,6 +494,13 @@ protected:
         resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
                                         std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
 
+        levelButtonPtr = gridControlPtr->addButton(
+            gridControlPtr->grid_x*(gridControlPtr->grid_y-1)-1,
+            "", "comicbd.ttf", levelNames.at(level),
+            levelCmdPtr, PL_VMIDDLE | PL_LEFT, 1, 0, {128, 128, 128, 0x50}, "2sc");
+        levelButtonPtr->setText(levelNames.at(level));
+        levelButtonFlipEffectId = "flip-level-button-" +
+                                  std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
         recalcPositions();
         startEntranceEffects();
     }
@@ -498,6 +541,7 @@ protected:
         effectsmanager.effects.erase(helpButtonFlipEffectId);
         effectsmanager.effects.erase(resultButtonPulsateEffectId);
         effectsmanager.effects.erase(resultFeedbackPulsateEffectId);
+        effectsmanager.effects.erase(levelButtonFlipEffectId);
     }
 
     void captureOutgoingXmlControls()
@@ -674,13 +718,18 @@ protected:
     RLGridBoardPtr gridControlPtr;
     RLXMLControlPtr statusBarPtr;
 
-    CMDPtr helpCmdPtr, resultCmdPtr;
+    CMDPtr helpCmdPtr, resultCmdPtr, levelCmdPtr;
+
     RLDrawItemPtr helpButtonPtr;
     RLDrawItemPtr resultButtonPtr;
+    RLDrawItemPtr levelButtonPtr;
+
     RLDrawItemParams resultButtonParams;
+
     std::string helpButtonFlipEffectId;
     std::string resultButtonPulsateEffectId;
     std::string resultFeedbackPulsateEffectId;
+    std::string levelButtonFlipEffectId;
 
     struct OutgoingXmlControl {
         RLXMLControlPtr control;
@@ -695,6 +744,8 @@ protected:
     std::string formula;
     std::string formula_variant;
     int formula_variant_position = 0;
+    int level = 0;
     std::vector<std::string> formula_variants;
+    std::vector<std::string> levelNames;
     std::vector<std::shared_ptr<helper_factors>> helper_factors_list;
 };
