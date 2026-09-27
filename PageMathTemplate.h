@@ -448,10 +448,10 @@ protected:
 
         set_random_numbers();
 
-        helpButtonPtr = gridControlPtr->addButton(7, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_HMIDDLE, 0, {128, 128, 128, 0x50});
+        helpButtonPtr = gridControlPtr->addButton(6, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_RIGHT, 2, 0, {128, 128, 128, 0x50});
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
-        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-1 , "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_LEFT | PL_VMIDDLE, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_HMIDDLE | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
                                       std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
