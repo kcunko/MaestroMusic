@@ -451,7 +451,7 @@ protected:
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
         std::string mbs4 = strprintf(
-            R"(<div align="center" margin="15px" margin-top="0px" padding="5px" bgcolor="225,235,255"><button margin="0px" margin-right="2sc" padding="1sc" height="6sc" font="comicbd.ttf" border="black,3" cmd="%i"></button><button margin="0px" padding="1sc" margin-right="3sc" height="6sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
+            R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255"><button margin="0px" margin-right="2sc" padding="1sc" height="6sc" font="comicbd.ttf" border="black,3" cmd="%i"></button><button margin="0px" padding="1sc" margin-right="3sc" height="6sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
             CMD_CHANGE_LEVEL,
             SFILE("help", "png").c_str(),
             CMD_HELP_WITH_ANSWER,
