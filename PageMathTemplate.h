@@ -135,16 +135,23 @@ public:
                 std::to_string(n1),
                 8,
                 std::to_string(n2),
-                16,
+                18,
                 std::to_string(n1*n2),
                 animateChanges
             );
-            gridControlPtr->add_helper_data(strprintf("%02i", s1), S("M0102Help01"), "", 0, 8, 16, 1, 1, 1, 1, 999);
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", s1),
+                S("M0102Help01"),
+                "",
+                0, 8, 18,
+                1, 1,
+                1, 1,
+                999);
             gridControlPtr->add_helper_data(
                 std::to_string(n1*n2),
                 S("M0102Help02"),
                 "",
-                0, 8, 16,
+                0, 8, 18,
                 0,1,
                 0,1,
                 0
@@ -171,16 +178,23 @@ public:
                 std::to_string(n1),
                 8,
                 std::to_string(n2),
-                16,
+                18,
                 std::to_string(n1*n2),
                 animateChanges
             );
-            gridControlPtr->add_helper_data(strprintf("%02i", s1), S("M0103Help01"), "", 0, 8, 16, 2, 1, 2, 1, 999);
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", s1),
+                S("M0103Help01"),
+                "",
+                0, 8,18,
+                2, 1,
+                2, 1,
+                999);
             gridControlPtr->add_helper_data(
                 std::to_string(n1*n2),
                 S("M0103Help02"),
                 "",
-                0, 8, 16,
+                0, 8, 18,
                 0,2,
                 0,2,
                 0
@@ -189,7 +203,7 @@ public:
                 std::to_string(n1*n2),
                 S("M0103Help03"),
                 "",
-                0, 8, 16,
+                0, 8, 18,
                 0,2,
                 0,2,
                 0
@@ -198,7 +212,7 @@ public:
                 std::to_string(n1*n2),
                 S("M0103Help04"),
                 "",
-                0, 8, 16,
+                0, 8, 18,
                 0,2,
                 0,2,
                 0
@@ -245,7 +259,7 @@ public:
                 strprintf("%i", res1),
                 RT(S("M0202Help01"), tokens),
                 "",
-                0, 0, 5,
+                0, 0, 6,
                 0,10,
                 0,10,
                 999
@@ -254,7 +268,7 @@ public:
                 strprintf("%i", res2),
                 RT(S("M0202Help02"), tokens),
                 "",
-                8, 8, 13,
+                8, 8, 14,
                 0,10,
                 0,10,
                 999
@@ -263,7 +277,7 @@ public:
                 strprintf("%i", res3),
                 S("M0202Help03"),
                 "",
-                5, 13, 21,
+                6, 14, 22,
                 0,10,
                 0,10,
                 999
@@ -272,7 +286,7 @@ public:
                 strprintf("%i", res4),
                 S("M0202Help04"),
                 "",
-                0, 13, 16,
+                0, 14, 16,
                 0,10,
                 0,10,
                 999
@@ -281,7 +295,7 @@ public:
                 strprintf("%i", res4),
                 S("M0202Help04"),
                 "",
-                5, 8, 16,
+                6, 8, 16,
                 0,10,
                 0,10,
                 999
@@ -290,7 +304,7 @@ public:
                 strprintf("%i", res),
                 RT(S("M0202Help05"), tokens),
                 "",
-                16, 21, 25,
+                16, 22, 25,
                 0,5,
                 0,5,
                 999
@@ -308,7 +322,7 @@ public:
     }
 
     CMDPtr processCommands() override {
-        CMDPtr cmd = messageTitleBannerPtr->processCommands();
+        CMDPtr cmd = messageControlsBannerPtr->processCommands();
         if (cmd) {
             if (cmd->id == CmdID::CMD_NEXT) {
                 setFormulaVariantPosition(formula_variant_position + 1);
@@ -318,10 +332,11 @@ public:
                 setFormulaVariantPosition(formula_variant_position - 1);
                 return nullptr;
             }
-            return cmd;
         }
 
-        cmd = gridControlPtr->processCommands();
+        if (!cmd) {
+            cmd = gridControlPtr->processCommands();
+        }
         if (!cmd) return nullptr;
 
         if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
@@ -403,26 +418,6 @@ protected:
             RT(S(strprintf("%sTitle", formula_variant.c_str())),tokens).c_str()
         );
 
-        if (formula_variants.size()>1) {
-
-            if (formula_variant_position>0) {
-                mbs += strprintf(R"(<button margin-left="1sc" height="2sc" align="center" icon="left.png" cmd="%i"></button>)",
-                    CMD_PREVIOUS
-                );
-            }
-
-            mbs += strprintf(
-                R"(<text font="comicbd.ttf" height="3sc" align="center">(%i/%i)</text>)",
-                formula_variant_position+1, formula_variants.size()
-            );
-
-            if (formula_variant_position+1<formula_variants.size()) {
-                mbs += strprintf(R"(<button margin-left="1sc" height="2sc" align="center" icon="right.png" cmd="%i"></button>)",
-                    CMD_NEXT
-                );
-            }
-        }
-
         mbs += "</div>";
 
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
@@ -455,14 +450,48 @@ protected:
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
+        std::string mbs4 = strprintf(
+            R"(<div align="center" margin="15px" margin-top="0px" padding="5px" bgcolor="225,235,255"><button margin="0px" margin-right="2sc" padding="1sc" height="6sc" font="comicbd.ttf" border="black,3" cmd="%i"></button><button margin="0px" padding="1sc" margin-right="3sc" height="6sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
+            CMD_CHANGE_LEVEL,
+            SFILE("help", "png").c_str(),
+            CMD_HELP_WITH_ANSWER,
+            S("Help").c_str()
+        );
+
+        if (formula_variants.size() > 1) {
+            if (formula_variant_position > 0) {
+                mbs4 += strprintf(
+                    R"(<button margin="0px" height="2sc" align="center" icon="left.png" cmd="%i"></button>)",
+                    CMD_PREVIOUS
+                );
+            }
+
+            mbs4 += strprintf(
+                R"(<text font="comicbd.ttf" height="3sc" align="center">(%i/%i)</text>)",
+                formula_variant_position + 1,
+                formula_variants.size()
+            );
+
+            if (formula_variant_position + 1 < formula_variants.size()) {
+                mbs4 += strprintf(
+                    R"(<button margin="0px" height="2sc" align="center" icon="right.png" cmd="%i"></button>)",
+                    CMD_NEXT
+                );
+            }
+        }
+
+        mbs4 += "</div>";
+        messageControlsBannerPtr = std::make_shared<RLXMLControl>(mbs4);
+        addControl(messageControlsBannerPtr, RLPlacement::PL_TOP);
+
         auto layout = GBL_DVA_BROJA_I_REZULTAT;
         if (formula == "M02") layout = GBL_DVA_BROJA_HELPERI_DESNO_MEDUREZULTATI_DOLJE_REZULTAT;
         gridControlPtr = std::make_shared<RLGridBoard>(layout);
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
-        const std::string& mbs4 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
-        statusBarPtr = std::make_shared<RLXMLControl>(mbs4);
+        const std::string& mbs5 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
+        statusBarPtr = std::make_shared<RLXMLControl>(mbs5);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
 
         recalcPositions();
@@ -470,9 +499,7 @@ protected:
 
     void initializeVariantControls()
     {
-        helpCmdPtr = std::make_shared<CMD>(CmdID::CMD_HELP_WITH_ANSWER, S("Help"), "help.png");
         resultCmdPtr = std::make_shared<CMD>(CmdID::CMD_SEND_RESULT, S("SendResult"), "SendResult.png");
-        levelCmdPtr = std::make_shared<CMD>(CmdID::CMD_CHANGE_LEVEL, "", "");
         boost::split(levelNames, S("Level"), boost::is_any_of("|"));
         if (levelNames.empty()) {
             throw std::runtime_error("Level localization must define at least one level.");
@@ -483,7 +510,10 @@ protected:
 
         set_random_numbers();
 
-        helpButtonPtr = gridControlPtr->addButton(14, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_RIGHT, 2, 0, {128, 128, 128, 0x50}, "3sc");
+        helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
+        if (!helpButtonPtr) {
+            throw std::runtime_error("Help button is missing from the message controls banner.");
+        }
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
 
@@ -494,11 +524,10 @@ protected:
         resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
                                         std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
 
-        //gridControlPtr->grid_x*(gridControlPtr->grid_y-1)-1,
-        levelButtonPtr = gridControlPtr->addButton(
-            6,
-            "", "comicbd.ttf", levelNames.at(level),
-            levelCmdPtr, PL_TOP | PL_RIGHT, 2, 3, {128, 128, 128, 0x50}, "0sc");
+        levelButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_CHANGE_LEVEL);
+        if (!levelButtonPtr) {
+            throw std::runtime_error("Level button is missing from the message controls banner.");
+        }
         levelButtonPtr->setText(levelNames.at(level));
         levelButtonFlipEffectId = "flip-level-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
@@ -537,6 +566,7 @@ protected:
         effectsmanager.effects.erase(formula + "-unfoldmessagetitle2nd");
         effectsmanager.effects.erase(formula + "-unfoldmessagedesc2nd");
         effectsmanager.effects.erase(formula + "-unfoldmessagerule2nd");
+        effectsmanager.effects.erase(formula + "-unfoldmessagecontrols2nd");
         effectsmanager.effects.erase(formula + "-unfoldmath2nd");
         effectsmanager.effects.erase(formula + "-unfoldstatus2nd");
         effectsmanager.effects.erase(helpButtonFlipEffectId);
@@ -551,6 +581,7 @@ protected:
         captureOutgoingXmlControl(messageTitleBannerPtr, RLPlacement::PL_TOP, 790);
         captureOutgoingXmlControl(messageDescBannerPtr, RLPlacement::PL_TOP, 590);
         captureOutgoingXmlControl(messageRuleBannerPtr, RLPlacement::PL_TOP, 290);
+        captureOutgoingXmlControl(messageControlsBannerPtr, RLPlacement::PL_TOP, 290);
         captureOutgoingXmlControl(statusBarPtr, RLPlacement::PL_BOTTOM, 490);
     }
 
@@ -650,6 +681,7 @@ protected:
         startUnfoldEffect("unfoldmessagetitle2nd", messageTitleBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmessagedesc2nd", messageDescBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmessagerule2nd", messageRuleBannerPtr->drawRectPtr, 990);
+        startUnfoldEffect("unfoldmessagecontrols2nd", messageControlsBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmath2nd", gridControlPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldstatus2nd", statusBarPtr->drawRectPtr, 990);
     }
@@ -716,10 +748,11 @@ protected:
     RLXMLControlPtr messageTitleBannerPtr;
     RLXMLControlPtr messageDescBannerPtr;
     RLXMLControlPtr messageRuleBannerPtr;
+    RLXMLControlPtr messageControlsBannerPtr;
     RLGridBoardPtr gridControlPtr;
     RLXMLControlPtr statusBarPtr;
 
-    CMDPtr helpCmdPtr, resultCmdPtr, levelCmdPtr;
+    CMDPtr resultCmdPtr;
 
     RLDrawItemPtr helpButtonPtr;
     RLDrawItemPtr resultButtonPtr;
