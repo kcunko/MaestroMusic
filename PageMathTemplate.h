@@ -483,21 +483,22 @@ protected:
 
         set_random_numbers();
 
-        helpButtonPtr = gridControlPtr->addButton(6, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_RIGHT, 2, 0, {128, 128, 128, 0x50});
+        helpButtonPtr = gridControlPtr->addButton(14, SFILE("help","png"), "comicbd.ttf", S("Help"), helpCmdPtr, PL_VMIDDLE | PL_RIGHT, 2, 0, {128, 128, 128, 0x50}, "3sc");
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
 
-        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_HMIDDLE | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_HMIDDLE | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "1sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
                                       std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
         resultFeedbackPulsateEffectId = "pulsate-result-feedback-" +
                                         std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
 
+        //gridControlPtr->grid_x*(gridControlPtr->grid_y-1)-1,
         levelButtonPtr = gridControlPtr->addButton(
-            gridControlPtr->grid_x*(gridControlPtr->grid_y-1)-1,
+            6,
             "", "comicbd.ttf", levelNames.at(level),
-            levelCmdPtr, PL_VMIDDLE | PL_LEFT, 1, 0, {128, 128, 128, 0x50}, "2sc");
+            levelCmdPtr, PL_TOP | PL_RIGHT, 2, 3, {128, 128, 128, 0x50}, "0sc");
         levelButtonPtr->setText(levelNames.at(level));
         levelButtonFlipEffectId = "flip-level-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
