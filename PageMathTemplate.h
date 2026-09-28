@@ -461,28 +461,25 @@ protected:
         if (formula_variants.size() > 1) {
             if (formula_variant_position > 0) {
                 mbs4 += strprintf(
-                    R"(<button margin="0px" height="2sc" align="center" icon="left.png" cmd="%i"></button>)",
+                    R"(<button margin="0px" height="2sc" align="right" icon="left.png" cmd="%i"></button>)",
                     CMD_PREVIOUS
                 );
             }
 
             mbs4 += strprintf(
-                R"(<text font="comicbd.ttf" height="3sc" align="center">(%i/%i)</text>)",
+                R"(<text font="comicbd.ttf" height="3sc" align="right">(%i/%i)</text>)",
                 formula_variant_position + 1,
                 formula_variants.size()
             );
 
             if (formula_variant_position + 1 < formula_variants.size()) {
                 mbs4 += strprintf(
-                    R"(<button margin="0px" height="2sc" align="center" icon="right.png" cmd="%i"></button>)",
+                    R"(<button margin="0px" height="2sc" align="right" icon="right.png" cmd="%i"></button>)",
                     CMD_NEXT
                 );
             }
         }
-
         mbs4 += "</div>";
-        messageControlsBannerPtr = std::make_shared<RLXMLControl>(mbs4);
-        addControl(messageControlsBannerPtr, RLPlacement::PL_TOP);
 
         auto layout = GBL_DVA_BROJA_I_REZULTAT;
         if (formula == "M02") layout = GBL_DVA_BROJA_HELPERI_DESNO_MEDUREZULTATI_DOLJE_REZULTAT;
@@ -493,6 +490,9 @@ protected:
         const std::string& mbs5 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
         statusBarPtr = std::make_shared<RLXMLControl>(mbs5);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
+
+        messageControlsBannerPtr = std::make_shared<RLXMLControl>(mbs4);
+        addControl(messageControlsBannerPtr, RLPlacement::PL_BOTTOM);
 
         recalcPositions();
     }
