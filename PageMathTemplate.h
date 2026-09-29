@@ -350,6 +350,17 @@ public:
             effectsmanager.add(helpButtonFlipEffectId, effect, [](const std::string&) {});
             gridControlPtr->show_helper_for_result();
             return nullptr;
+        } else if (cmd->id == CmdID::CMD_RELOAD) {
+            effectsmanager.effects.erase(reloadButtonFlipEffectId);
+            RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
+                reloadButtonPtr->getFlipAnglePtr(),
+                reloadButtonPtr->getFlipActivePtr(),
+                1500,
+                30.0f
+            );
+            effectsmanager.add(reloadButtonFlipEffectId, effect, [](const std::string&) {});
+            set_random_numbers(true);
+            return nullptr;
         } else if (cmd->id == CmdID::CMD_SEND_RESULT) {
             effectsmanager.effects.erase(resultButtonPulsateEffectId);
             RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
@@ -450,9 +461,22 @@ protected:
         messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
         addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
 
-        std::string mbs4 = strprintf(
-            R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255"><button margin="0px" margin-right="2sc" padding="1sc" height="6sc" font="comicbd.ttf" border="black,3" cmd="%i"></button><button margin="0px" padding="1sc" margin-right="3sc" height="6sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
-            CMD_CHANGE_LEVEL,
+        std::string mbs4 = R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
+
+        if (formula_variant != "M0102") {
+            mbs4 += strprintf(
+                R"(<button margin="0px" margin-right="1sc" padding="1sc" height="5sc" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
+                CMD_CHANGE_LEVEL
+            );
+        }
+
+        mbs4 += strprintf(
+            R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="reload.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
+            CMD_RELOAD
+        );
+
+        mbs4 += strprintf(
+            R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
             SFILE("help", "png").c_str(),
             CMD_HELP_WITH_ANSWER,
             S("Help").c_str()
@@ -517,6 +541,13 @@ protected:
         helpButtonFlipEffectId = "flip-help-button-" +
                                   std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
 
+        reloadButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_RELOAD);
+        if (!reloadButtonPtr) {
+            throw std::runtime_error("Reload button is missing from the message controls banner.");
+        }
+        reloadButtonFlipEffectId = "flip-reload-button-" +
+                                    std::to_string(reinterpret_cast<std::uintptr_t>(reloadButtonPtr.get()));
+
         resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_RIGHT | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
@@ -525,12 +556,13 @@ protected:
                                         std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
 
         levelButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_CHANGE_LEVEL);
-        if (!levelButtonPtr) {
-            throw std::runtime_error("Level button is missing from the message controls banner.");
+        if (levelButtonPtr) {
+            levelButtonPtr->setText(levelNames.at(level));
+            levelButtonFlipEffectId = "flip-level-button-" +
+                                      std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
+            //throw std::runtime_error("Level button is missing from the message controls banner.");
         }
-        levelButtonPtr->setText(levelNames.at(level));
-        levelButtonFlipEffectId = "flip-level-button-" +
-                                  std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
+
         recalcPositions();
         startEntranceEffects();
     }
@@ -570,6 +602,7 @@ protected:
         effectsmanager.effects.erase(formula + "-unfoldmath2nd");
         effectsmanager.effects.erase(formula + "-unfoldstatus2nd");
         effectsmanager.effects.erase(helpButtonFlipEffectId);
+        effectsmanager.effects.erase(reloadButtonFlipEffectId);
         effectsmanager.effects.erase(resultButtonPulsateEffectId);
         effectsmanager.effects.erase(resultFeedbackPulsateEffectId);
         effectsmanager.effects.erase(levelButtonFlipEffectId);
@@ -755,12 +788,14 @@ protected:
     CMDPtr resultCmdPtr;
 
     RLDrawItemPtr helpButtonPtr;
+    RLDrawItemPtr reloadButtonPtr;
     RLDrawItemPtr resultButtonPtr;
     RLDrawItemPtr levelButtonPtr;
 
     RLDrawItemParams resultButtonParams;
 
     std::string helpButtonFlipEffectId;
+    std::string reloadButtonFlipEffectId;
     std::string resultButtonPulsateEffectId;
     std::string resultFeedbackPulsateEffectId;
     std::string levelButtonFlipEffectId;
