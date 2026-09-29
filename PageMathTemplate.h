@@ -505,8 +505,8 @@ protected:
         }
         mbs4 += "</div>";
 
-        auto layout = GBL_DVA_BROJA_I_REZULTAT;
-        if (formula == "M02") layout = GBL_DVA_BROJA_HELPERI_DESNO_MEDUREZULTATI_DOLJE_REZULTAT;
+        auto layout = GBL_MULTIPLY;
+        if (formula == "M02") layout = GBL_FAST_FORMULA;
         gridControlPtr = std::make_shared<RLGridBoard>(layout);
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
