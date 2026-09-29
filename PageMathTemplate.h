@@ -45,7 +45,10 @@ public:
     PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
 
         this->formula = formula;
-        if (formula == "M02") {
+        if (formula == "M03") {
+            formula_variants = { "M0322", "M0332", "M0342", "M0352", "M0333","M0343" };
+        }
+        else if (formula == "M02") {
             formula_variants.clear();
             for (int i = 0; i<10; i++) {
                 formula_variants.emplace_back(strprintf("M0202%02i", i));
@@ -454,12 +457,16 @@ protected:
         messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
         addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
 
-        const std::string& mbs3 = strprintf(
-            R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
-            RT(S(strprintf("%sRule", formula_variant.c_str())),tokens).c_str()
-        );
-        messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
-        addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
+        std::string rule = S(strprintf("%sRule", formula_variant.c_str()));
+
+        if (rule.length() > 10) {
+            const std::string& mbs3 = strprintf(
+                R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
+                RT(rule,tokens).c_str()
+            );
+            messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
+            addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
+        }
 
         std::string mbs4 = R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
 
@@ -507,6 +514,7 @@ protected:
 
         auto layout = GBL_MULTIPLY;
         if (formula == "M02") layout = GBL_FAST_FORMULA;
+        else if (formula == "M03") layout = GBL_CROSS_FORMULA_2_2;
         gridControlPtr = std::make_shared<RLGridBoard>(layout);
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
@@ -613,7 +621,7 @@ protected:
         captureOutgoingXmlControl(titleBannerPtr, RLPlacement::PL_TOP, 1180);
         captureOutgoingXmlControl(messageTitleBannerPtr, RLPlacement::PL_TOP, 790);
         captureOutgoingXmlControl(messageDescBannerPtr, RLPlacement::PL_TOP, 590);
-        captureOutgoingXmlControl(messageRuleBannerPtr, RLPlacement::PL_TOP, 290);
+        if (messageRuleBannerPtr)captureOutgoingXmlControl(messageRuleBannerPtr, RLPlacement::PL_TOP, 290);
         captureOutgoingXmlControl(messageControlsBannerPtr, RLPlacement::PL_TOP, 290);
         captureOutgoingXmlControl(statusBarPtr, RLPlacement::PL_BOTTOM, 490);
     }
@@ -713,7 +721,7 @@ protected:
         startUnfoldEffect("unfoldtitle2nd", titleBannerPtr->drawRectPtr, 1180);
         startUnfoldEffect("unfoldmessagetitle2nd", messageTitleBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmessagedesc2nd", messageDescBannerPtr->drawRectPtr, 990);
-        startUnfoldEffect("unfoldmessagerule2nd", messageRuleBannerPtr->drawRectPtr, 990);
+        if (messageRuleBannerPtr) startUnfoldEffect("unfoldmessagerule2nd", messageRuleBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmessagecontrols2nd", messageControlsBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmath2nd", gridControlPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldstatus2nd", statusBarPtr->drawRectPtr, 990);

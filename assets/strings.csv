@@ -1,17 +1,20 @@
 ID;EN;HR
-VedicMath;VedicMath;Vedematika
+VedicMath;Vedematics;Vedematika
 Help;Help;Pomoć
 Level;Level:Easy|Level:Medium|Level:Hard;Težina:Lako|Težina:Srednje|Težina:Teško
+
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
 M0102Help01;;Pomnoži desne znamenke i upiši dvoznamenkasti rezultat (dodaj nulu na početku ako je manji od 10).
 M0102Help02;;Dodaj 1 gornjoj lijevoj znamenci, pomnoži dobiveni broj sa donjom lijevom znamenkom te ga stavi na lijevu stranu rezultata.
+
 M0103Title;;"Prva formula za množenje" - troznamenkasti brojevi
 M0103Rule;;Uvijet: Prve dvije znamenke na lijevoj strani moraju biti iste na oba broja i suma zadnjih znamenaka mora biti 10.
 M0103Help01;;Pomnoži znamenke na desnom kraju svakog broja i upiši dvoznamenkasti rezultat (dodaj nulu na početku ako je manji od 10).
 M0103Help02;;Dodaj 1 broju od prve dvije znamenke gornjeg broja i pomnoži dobiveni broj sa brojem od prve dvije znamenke donjeg broja te ga stavi na lijevu stranu rezultata.
 M0103Help03;;TIP-(X+1)*X je isto što X*X+X.
 M0103Help04;;TIP-Formula za kvadriranje: (kvadrat prve znamenke * 10 + dvostruki umnožak prve i druge znamenke) * 10 + kvadrat zadnje znamenke.
+
 M0202Title;;"Brza formula za množenje" - dvoznamenkasti brojevi blizu {base}
 M0202Rule;;Uvijet: da su oba broja blizu {base} (+-)
 M0202Help01;;Od prvog broja oduzmi {base} i upiši rezultat desno od prvog broja
@@ -19,3 +22,17 @@ M0202Help02;;Od drugog broja oduzmi {base} i upiši rezultat desno od drugog bro
 M0202Help03;;Pomnoži oba rezultata i upiši umnožak ispod rezultata drugog broja
 M0202Help04;;Zbroji rezultat prvog broja sa drugim brojem ili rezultat drugog broja sa prvim brojem i upiši rezultat ispod drugog broja
 M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa {factor} i zbroji sa desnim rezultatom
+
+M0322Title;;"Množenje križanjem" - dvoznamenkasti sa dvoznamenkastim
+M0322Title;;"Množenje križanjem" - troznamenkasti sa dvoznamenkastim
+M0332Title;;"Množenje križanjem" - četveroznamenkasti sa dvoznamenkastim
+M0342Title;;"Množenje križanjem" - peteroznamenkasti sa dvoznamenkastim
+M0333Title;;"Množenje križanjem" - troznamenkasti sa trpomoznamenkastim
+M0343Title;;"Množenje križanjem" - četveroznamenkasti sa troznamenkastim
+M03Help01;;Prvu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
+M03Help02;;Prvu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
+M03Help03;;Drugu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
+M03Help04;;Zbroji drugi i treći umnožak i zbroj stavi u kućicu
+M03Help05;;Drugu znamenku umnoška stavi na lijevu stranu rezultata
+M03Help06;;Prvu znamenku umnoška pribroji umnošku do njega
+M03Help07;;Prepiši broj na lijevu stranu rezultata

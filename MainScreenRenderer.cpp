@@ -16,4 +16,10 @@ void MainScreenRenderer::initializePages()
         "M02", r::Rectangle{0, 0, float(screenW), float(screenH)});
     pPtr->init();
     addPage(pPtr);
+
+    pPtr = std::make_shared<PageMathTemplate>(
+        "M03", r::Rectangle{0, 0, float(screenW), float(screenH)});
+    pPtr->init();
+    addPage(pPtr);
+
 }
