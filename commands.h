@@ -10,6 +10,7 @@ typedef enum CmdID {
     CMD_SEND_RESULT,
     CMD_PREVIOUS,
     CMD_NEXT,
+    CMD_HELP_LIST,
     CMD_CHANGE_LEVEL,
     CMD_RELOAD
 } CmdID;

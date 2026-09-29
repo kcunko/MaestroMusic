@@ -317,6 +317,11 @@ public:
 
     bool processInput(const RLInputData& input) override
     {
+        if (helperMessagesListBoxPtr && (input.mousePressed || input.cancel)) {
+            dismissHelperMessagesList();
+            return true;
+        }
+
         if (input.submit && gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus) {
             cmdmanager.add(resultCmdPtr);
             return true;
@@ -325,7 +330,24 @@ public:
     }
 
     CMDPtr processCommands() override {
-        CMDPtr cmd = messageControlsBannerPtr->processCommands();
+        CMDPtr cmd = messageTitleBannerPtr->processCommands();
+        if (cmd) {
+            if (cmd->id == CmdID::CMD_HELP_LIST) {
+                effectsmanager.effects.erase(helperListButtonFlipEffectId);
+                RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
+                    helperListButtonPtr->getFlipAnglePtr(),
+                    helperListButtonPtr->getFlipActivePtr(),
+                    1500,
+                    30.0f
+                );
+                effectsmanager.add(helperListButtonFlipEffectId, effect, [](const std::string&) {});
+                showHelperMessagesList();
+                return nullptr;
+            }
+            return cmd;
+        }
+
+        cmd = messageControlsBannerPtr->processCommands();
         if (cmd) {
             if (cmd->id == CmdID::CMD_NEXT) {
                 setFormulaVariantPosition(formula_variant_position + 1);
@@ -419,13 +441,35 @@ protected:
         titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
-        std::string mbs = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
-            formula.c_str()
-        );
-
         std::map<std::string, std::string> tokens;
         get_tokens(tokens);
+
+        helper_messages.clear();
+        int pos = 1;
+        std::string step = S("Step");
+        while (true) {
+            std::string sid = strprintf("%sHelp%02i", formula_variant.c_str(), pos);
+            std::string s = RT(S(sid),tokens);
+            if (s == sid) break;
+            if (s.substr(0, 4) != "TIP-") {
+                std::string message = strprintf("%s %i: %s", step.c_str(), pos, s.c_str());
+                helper_messages.push_back(message);
+            }
+            pos++;
+        }
+
+        std::string mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
+        if (!helper_messages.empty()) {
+            mbs += strprintf(
+                R"(<button margin="0px" margin-right="1sc" height="4sc" icon="list.png" cmd="%i"></button>)",
+                CMD_HELP_LIST
+            );
+        }
+
+        mbs += strprintf(
+            R"(<text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+            formula.c_str()
+        );
 
         mbs += strprintf(
             R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
@@ -436,26 +480,6 @@ protected:
 
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
-
-        std::string steps;
-        int pos = 1;
-        while (true) {
-            std::string sid = strprintf("%sHelp%02i", formula_variant.c_str(), pos);
-            std::string s = RT(S(sid),tokens);
-            if (s == sid) break;
-            if (s.substr(0, 4) != "TIP-") {
-                if (!steps.empty()) steps += "|";
-                steps += strprintf("%i) %s", pos, s.c_str());
-            }
-            pos++;
-        }
-
-        const std::string& mbs2 = strprintf(
-            R"(<div align="center" margin="15px" padding="15px" bgcolor="235,250,225"><text font="comicbd.ttf" height="3sc" bullets="true" align="center">%s</text></div>)",
-            steps.c_str()
-        );
-        messageDescBannerPtr = std::make_shared<RLXMLControl>(mbs2);
-        addControl(messageDescBannerPtr, RLPlacement::PL_TOP);
 
         std::string rule = S(strprintf("%sRule", formula_variant.c_str()));
 
@@ -542,6 +566,17 @@ protected:
 
         set_random_numbers();
 
+        helperListButtonPtr = messageTitleBannerPtr->getDrawItemByCommand(CMD_HELP_LIST);
+        if (!helper_messages.empty()) {
+            if (!helperListButtonPtr) {
+                throw std::runtime_error("Helper list button is missing from the message title banner.");
+            }
+            helperListButtonFlipEffectId = "flip-helper-list-button-" +
+                                           std::to_string(reinterpret_cast<std::uintptr_t>(helperListButtonPtr.get()));
+        } else {
+            helperListButtonFlipEffectId.clear();
+        }
+
         helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
         if (!helpButtonPtr) {
             throw std::runtime_error("Help button is missing from the message controls banner.");
@@ -588,11 +623,56 @@ protected:
         return true;
     }
 
+    std::string buildHelperMessagesListText() const
+    {
+        std::string text;
+        for (const std::string& message : helper_messages) {
+            if (!text.empty()) text += "\n";
+            text += message;
+        }
+        return text;
+    }
+
+    void showHelperMessagesList()
+    {
+        const std::string text = buildHelperMessagesListText();
+        if (helperMessagesListBoxPtr) {
+            helperMessagesListBoxPtr->setText(text);
+            return;
+        }
+
+        helperMessagesListBoxPtr = addMessageBox(
+            text,
+            position.width * 0.1f,
+            position.height * 0.1f,
+            position.width * 0.8f,
+            0.0f,
+            RLMessageBoxTailPosition::Left,
+            "3sc"
+        );
+        helperMessagesListBoxPtr->setConsumeTap(true);
+    }
+
+    void dismissHelperMessagesList()
+    {
+        if (!helperMessagesListBoxPtr) return;
+
+        auto& messageBoxes = controls[RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED];
+        messageBoxes.erase(
+            std::remove(messageBoxes.begin(), messageBoxes.end(), helperMessagesListBoxPtr),
+            messageBoxes.end()
+        );
+        control_positions.erase(helperMessagesListBoxPtr);
+        helperMessagesListBoxPtr.reset();
+        bRecalcPositions = true;
+    }
+
     void resetVariantControls()
     {
         clearOutgoingXmlControls();
         captureOutgoingXmlControls();
         clearVariantEffects();
+        dismissHelperMessagesList();
         controls.clear();
         control_positions.clear();
         buildVariantControls();
@@ -604,11 +684,11 @@ protected:
     {
         effectsmanager.effects.erase(formula + "-unfoldtitle2nd");
         effectsmanager.effects.erase(formula + "-unfoldmessagetitle2nd");
-        effectsmanager.effects.erase(formula + "-unfoldmessagedesc2nd");
         effectsmanager.effects.erase(formula + "-unfoldmessagerule2nd");
         effectsmanager.effects.erase(formula + "-unfoldmessagecontrols2nd");
         effectsmanager.effects.erase(formula + "-unfoldmath2nd");
         effectsmanager.effects.erase(formula + "-unfoldstatus2nd");
+        effectsmanager.effects.erase(helperListButtonFlipEffectId);
         effectsmanager.effects.erase(helpButtonFlipEffectId);
         effectsmanager.effects.erase(reloadButtonFlipEffectId);
         effectsmanager.effects.erase(resultButtonPulsateEffectId);
@@ -620,7 +700,6 @@ protected:
     {
         captureOutgoingXmlControl(titleBannerPtr, RLPlacement::PL_TOP, 1180);
         captureOutgoingXmlControl(messageTitleBannerPtr, RLPlacement::PL_TOP, 790);
-        captureOutgoingXmlControl(messageDescBannerPtr, RLPlacement::PL_TOP, 590);
         if (messageRuleBannerPtr)captureOutgoingXmlControl(messageRuleBannerPtr, RLPlacement::PL_TOP, 290);
         captureOutgoingXmlControl(messageControlsBannerPtr, RLPlacement::PL_TOP, 290);
         captureOutgoingXmlControl(statusBarPtr, RLPlacement::PL_BOTTOM, 490);
@@ -720,7 +799,6 @@ protected:
     {
         startUnfoldEffect("unfoldtitle2nd", titleBannerPtr->drawRectPtr, 1180);
         startUnfoldEffect("unfoldmessagetitle2nd", messageTitleBannerPtr->drawRectPtr, 990);
-        startUnfoldEffect("unfoldmessagedesc2nd", messageDescBannerPtr->drawRectPtr, 990);
         if (messageRuleBannerPtr) startUnfoldEffect("unfoldmessagerule2nd", messageRuleBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmessagecontrols2nd", messageControlsBannerPtr->drawRectPtr, 990);
         startUnfoldEffect("unfoldmath2nd", gridControlPtr->drawRectPtr, 990);
@@ -787,14 +865,15 @@ protected:
 
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;
-    RLXMLControlPtr messageDescBannerPtr;
     RLXMLControlPtr messageRuleBannerPtr;
     RLXMLControlPtr messageControlsBannerPtr;
+    RLMessageBoxPtr helperMessagesListBoxPtr;
     RLGridBoardPtr gridControlPtr;
     RLXMLControlPtr statusBarPtr;
 
     CMDPtr resultCmdPtr;
 
+    RLDrawItemPtr helperListButtonPtr;
     RLDrawItemPtr helpButtonPtr;
     RLDrawItemPtr reloadButtonPtr;
     RLDrawItemPtr resultButtonPtr;
@@ -802,6 +881,7 @@ protected:
 
     RLDrawItemParams resultButtonParams;
 
+    std::string helperListButtonFlipEffectId;
     std::string helpButtonFlipEffectId;
     std::string reloadButtonFlipEffectId;
     std::string resultButtonPulsateEffectId;
@@ -823,6 +903,7 @@ protected:
     int formula_variant_position = 0;
     int level = 0;
     std::vector<std::string> formula_variants;
+    std::vector<std::string> helper_messages;
     std::vector<std::string> levelNames;
     std::vector<std::shared_ptr<helper_factors>> helper_factors_list;
 };

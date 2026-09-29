@@ -2,6 +2,7 @@ ID;EN;HR
 VedicMath;Vedematics;Vedematika
 Help;Help;Pomoć
 Level;Level:Easy|Level:Medium|Level:Hard;Težina:Lako|Težina:Srednje|Težina:Teško
+Step;Step;Korak
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
