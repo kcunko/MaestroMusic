@@ -467,7 +467,7 @@ protected:
             }
 
             mbs4 += strprintf(
-                R"(<text font="comicbd.ttf" height="3sc" align="right">(%i/%i)</text>)",
+                R"(<text font="comicbd.ttf" height="3sc" margin-left="1sc" margin-right="1sc" align="right">(%i/%i)</text>)",
                 formula_variant_position + 1,
                 formula_variants.size()
             );
