@@ -12,7 +12,7 @@ M0103Help01;;Pomnoži znamenke na desnom kraju svakog broja i upiši dvoznamenka
 M0103Help02;;Dodaj 1 broju od prve dvije znamenke gornjeg broja i pomnoži dobiveni broj sa brojem od prve dvije znamenke donjeg broja te ga stavi na lijevu stranu rezultata.
 M0103Help03;;TIP-(X+1)*X je isto što X*X+X.
 M0103Help04;;TIP-Formula za kvadriranje: (kvadrat prve znamenke * 10 + dvostruki umnožak prve i druge znamenke) * 10 + kvadrat zadnje znamenke.
-M0202Title;;"Druga formula za množenje" - dvoznamenkasti brojevi blizu {base}
+M0202Title;;"Brza formula za množenje" - dvoznamenkasti brojevi blizu {base}
 M0202Rule;;Uvijet: da su oba broja blizu {base} (+-)
 M0202Help01;;Od prvog broja oduzmi {base} i upiši rezultat desno od prvog broja
 M0202Help02;;Od drugog broja oduzmi {base} i upiši rezultat desno od drugog broja
