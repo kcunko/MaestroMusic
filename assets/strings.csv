@@ -25,15 +25,16 @@ M0202Help04;;Zbroji rezultat prvog broja sa drugim brojem ili rezultat drugog br
 M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa {factor} i zbroji sa desnim rezultatom
 
 M0322Title;;"Množenje križanjem" - dvoznamenkasti sa dvoznamenkastim
-M0322Title;;"Množenje križanjem" - troznamenkasti sa dvoznamenkastim
-M0332Title;;"Množenje križanjem" - četveroznamenkasti sa dvoznamenkastim
-M0342Title;;"Množenje križanjem" - peteroznamenkasti sa dvoznamenkastim
-M0333Title;;"Množenje križanjem" - troznamenkasti sa trpomoznamenkastim
+M0332Title;;"Množenje križanjem" - troznamenkasti sa dvoznamenkastim
+M0342Title;;"Množenje križanjem" - četveroznamenkasti sa dvoznamenkastim
+M0352Title;;"Množenje križanjem" - peteroznamenkasti sa dvoznamenkastim
+M0333Title;;"Množenje križanjem" - troznamenkasti sa troznamenkastim
 M0343Title;;"Množenje križanjem" - četveroznamenkasti sa troznamenkastim
 M03Help01;;Prvu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
 M03Help02;;Prvu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
 M03Help03;;Drugu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
-M03Help04;;Zbroji drugi i treći umnožak i zbroj stavi u kućicu
-M03Help05;;Drugu znamenku umnoška stavi na lijevu stranu rezultata
-M03Help06;;Prvu znamenku umnoška pribroji umnošku do njega
-M03Help07;;Prepiši broj na lijevu stranu rezultata
+M03Help04;;Drugu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
+M03Help05;;Zbroji drugi i treći umnožak i zbroj stavi u kućicu
+M03Help06;;Zadnju znamenku stavi na desnu stranu rezultata
+M03Help07;;Ostale znamenke pribroji broju lijevo
+M03Help08;;Prepiši broj na lijevu stranu rezultata

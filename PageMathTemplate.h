@@ -121,10 +121,11 @@ public:
 
     void set_random_numbers(bool animateChanges = false)
     {
-        if (formula_variant == "M0102") {
-            static std::mt19937 randomEngine(std::random_device{}());
-            static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+        static std::mt19937 randomEngine(std::random_device{}());
+        static std::uniform_int_distribution<int> plusminus(0, 1);
+        static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
 
+        if (formula_variant == "M0102") {
             int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
             int s1 = n1*n2;
@@ -160,9 +161,6 @@ public:
                 0
                 );
         } else if (formula_variant == "M0103") {
-            static std::mt19937 randomEngine(std::random_device{}());
-            std::uniform_int_distribution<int> nonZeroDigit(1, 9);
-
             int maxo;
             if (level == 0) maxo = 14;
             else if (level == 1) maxo = 50;
@@ -221,18 +219,13 @@ public:
                 0
                 );
         } else if (formula_variant.substr(0, 5) == "M0202") {
-
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
-
             int maxo;
             if (level == 0) maxo = 9;
             else if (level == 1) maxo = 15;
             else maxo = 25;
-            static std::mt19937 randomEngine(std::random_device{}());
             std::uniform_int_distribution<int> nonZeroDigit(1, maxo);
-            static std::uniform_int_distribution<int> plusminus(0, 1);
-            int f1, f2;
-            f1 = 1; f2 = 1;
+            int f1, f2; f1 = 1; f2 = 1;
             if (plusminus(randomEngine)>0) f1 = -1;
             if (plusminus(randomEngine)>0) f2 = -1;
             int n1 = hfPtr->base - nonZeroDigit(randomEngine) * f1;
@@ -312,6 +305,147 @@ public:
                 0,5,
                 999
                 );
+        } else if (formula_variant == "M0322") {
+            int maxo;
+            if (level == 0) maxo = 19;
+            else if (level == 1) maxo = 50;
+            else maxo = 99;
+            std::uniform_int_distribution<int> randNum(10, maxo);
+            int n1 = randNum(randomEngine);
+            int a = trunc(n1/10);
+            int b = n1%10;
+            int n2 = randNum(randomEngine);
+            int x = trunc(n2/10);
+            int y = n2%10;
+            gridControlPtr->clear_grid_helper_messages();
+            gridControlPtr->reset_helper_data();
+            gridControlPtr->set_values(
+                0,
+                std::to_string(n1),
+                8,
+                std::to_string(n2),
+                48,
+                std::to_string(n1*n2),
+                animateChanges
+            );
+
+            std::map<std::string, std::string> tokens;
+            get_tokens(tokens);
+
+            // Prvu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
+            gridControlPtr->add_helper_data(
+                strprintf("%i", a*x),
+                RT(S("M03Help01"), tokens),
+                "",
+                0, 8, 24,
+                0,1,
+                0,1,
+                999
+                );
+
+            // Prvu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
+            gridControlPtr->add_helper_data(
+                strprintf("%i", a*y),
+                RT(S("M03Help02"), tokens),
+                "",
+                0, 8, 18,
+                0,1,
+                1,1,
+                999
+                );
+
+            // Drugu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
+            gridControlPtr->add_helper_data(
+                strprintf("%i", b*x),
+                RT(S("M03Help03"), tokens),
+                "",
+                0, 8, 20,
+                1,1,
+                0,1,
+                999
+                );
+
+            // Drugu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
+            gridControlPtr->add_helper_data(
+                strprintf("%i", b*y),
+                RT(S("M03Help04"), tokens),
+                "",
+                0, 8, 30,
+                1,1,
+                1,1,
+                999
+                );
+
+            // Zbroji drugi i treći umnožak i zbroj stavi u kućicu
+            gridControlPtr->add_helper_data(
+                strprintf("%i", (a*y + b*x)),
+                RT(S("M03Help05"), tokens),
+                "",
+                18, 20, 26,
+                0,2,
+                0,2,
+                999
+                );
+
+            // Zadnju znamenku stavi na desnu stranu rezultata
+            gridControlPtr->add_helper_data(
+                strprintf("%i", ((b*y)%10)),
+                RT(S("M03Help06"), tokens),
+                "",
+                30, 30, 48,
+                1,1,
+                1,1,
+                999
+                );
+
+            int v = (a*y + b*x)+trunc(b*y/10);
+            // Ostale znamenke pribroji broju lijevo
+            gridControlPtr->add_helper_data(
+                strprintf("%i", v),
+                RT(S("M03Help07"), tokens),
+                "",
+                30, 34, 34,
+                0,-1,
+                0,999,
+                999
+                );
+
+            // Zadnju znamenku stavi na desnu stranu rezultata
+
+            int res = (v%10)*10 + (b*y)%10;
+            gridControlPtr->add_helper_data(
+                strprintf("%02i", res),
+                RT(S("M03Help06"), tokens),
+                "",
+                34, 34, 48,
+                -1,1,
+                -1,1,
+                0
+                );
+
+            v = a*x+trunc(v/10);
+            //  Ostale znamenke pribroji broju lijevo
+            gridControlPtr->add_helper_data(
+                strprintf("%i", v),
+                RT(S("M03Help07"), tokens),
+                "",
+                24, 34, 40,
+                0,999,
+                0,-1,
+                999
+                );
+
+            // Prepiši broj na lijevu stranu rezultata
+            gridControlPtr->add_helper_data(
+                strprintf("%i", a*x),
+                RT(S("M03Help08"), tokens),
+                "",
+                40, 40, 48,
+                0,999,
+                0,999,
+                0
+                );
+
         }
     }
 
