@@ -324,7 +324,7 @@ public:
                 std::to_string(n1),
                 8,
                 std::to_string(n2),
-                48,
+                40,
                 std::to_string(n1*n2),
                 animateChanges
             );
@@ -337,7 +337,7 @@ public:
                 strprintf("%i", a*x),
                 RT(S("M03Help01"), tokens),
                 "",
-                0, 8, 24,
+                0, 8, 16,
                 0,1,
                 0,1,
                 999
@@ -370,7 +370,7 @@ public:
                 strprintf("%i", b*y),
                 RT(S("M03Help04"), tokens),
                 "",
-                0, 8, 30,
+                0, 8, 22,
                 1,1,
                 1,1,
                 999
@@ -392,7 +392,7 @@ public:
                 strprintf("%i", ((b*y)%10)),
                 RT(S("M03Help06"), tokens),
                 "",
-                30, 30, 48,
+                22, 22, 40,
                 -1,1,
                 -1,1,
                 999
@@ -404,10 +404,11 @@ public:
                 strprintf("%i", v),
                 RT(S("M03Help07"), tokens),
                 "",
-                30, 34, 34,
+                22, 26, 34,
                 0,-1,
                 0,999,
-                999
+                999,
+                RT(S("M03Help07MD"), tokens)
                 );
 
             // Zadnju znamenku stavi na desnu stranu rezultata
@@ -417,7 +418,7 @@ public:
                 strprintf("%02i", res),
                 RT(S("M03Help06"), tokens),
                 "",
-                34, 34, 48,
+                34, 34, 40,
                 -1,1,
                 -1,1,
                 0
@@ -429,10 +430,11 @@ public:
                 strprintf("%i", v),
                 RT(S("M03Help07"), tokens),
                 "",
-                24, 34, 40,
+                16, 34, 32,
                 0,999,
                 0,-1,
-                999
+                999,
+                RT(S("M03Help07MD"), tokens)
                 );
 
             // Prepiši broj na lijevu stranu rezultata
@@ -440,7 +442,7 @@ public:
                 strprintf("%i", a*x),
                 RT(S("M03Help08"), tokens),
                 "",
-                40, 40, 48,
+                32, 32, 40,
                 0,999,
                 0,999,
                 0
