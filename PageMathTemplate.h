@@ -176,7 +176,15 @@ public:
             int res3 = res1*res2;
             int res4 = n1+res2;
             int res = n1*n2;
-            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 25, std::to_string(n1*n2), animateChanges );
+            gridControlPtr->set_values(
+                0,
+                std::to_string(n1),
+                8,
+                std::to_string(n2),
+                gridControlPtr->get_result_grid_position(),
+                std::to_string(n1*n2),
+                animateChanges
+            );
 
             std::map<std::string, std::string> tokens;
             get_tokens(tokens);
@@ -186,7 +194,7 @@ public:
             gridControlPtr->add_helper_data( strprintf("%i", res3), S("M0202Help03"), "", {{6, 0, 10}, {14, 0, 10}}, 22, 999 );
             gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{0, 0, 10}, {14, 0, 10}}, 16, 999 );
             gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{6, 0, 10}, {8, 0, 10}}, 16, 999 );
-            gridControlPtr->add_helper_data( strprintf("%i", res), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 25, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 24, 999 );
 
         } else if (formula == "M03")  {
 
@@ -244,7 +252,7 @@ public:
             }
 
             // sume
-            for (int i = 0; i < n1len-1; i++ ) {
+            for (int i = 0; i < n1len-1 + (n2len-2); i++ ) {
                 std::vector<ItemSelectionData> item_selection_data;
                 for (auto & d : sum_ndx_list[i+1]) {
                     item_selection_data.emplace_back( ItemSelectionData{d, 0, 999 } );
@@ -256,7 +264,7 @@ public:
             // finalna kalkulacija
             int res = 0;
             int finalres = 0;
-            for (int i = 0; i < n1len; i++ ) {
+            for (int i = 0; i < n1len + (n2len-2); i++ ) {
                 int ri = (gy-1)*gx-1-i;
                 int rri = ri;
                 if (i == 0) rri = 3*gx-1;
@@ -273,8 +281,8 @@ public:
                     std::vector<ItemSelectionData> item_selection_data;
                     int respos = ri - gx - 1;
                     int frespos = respos+gx;
-                    if (i == n1len-1) {
-                        respos = 3*gx;
+                    if (i == n1len-1+(n2len-2)) {
+                        respos = (3+n2len-2)*gx;
                     }
                     sum[gx - 2 - i] += sum[gx-1-i]/10;
                     item_selection_data.emplace_back( ItemSelectionData{rri,0, -1 } );
@@ -379,7 +387,13 @@ public:
             );
             return nullptr;
         } else if (cmd->id == CmdID::CMD_CHANGE_LEVEL) {
+            const bool wasExpertLevel = isExpertLevel();
             level = (level + 1) % static_cast<int>(levelNames.size());
+            if (wasExpertLevel != isExpertLevel()) {
+                resetVariantControls();
+                return nullptr;
+            }
+
             const std::string& levelName = levelNames.at(level);
             effectsmanager.effects.erase(levelButtonFlipEffectId);
             effectsmanager.add(
@@ -426,17 +440,19 @@ protected:
         if (formula == "M03") fv = formula+"List";
 
         helper_messages.clear();
-        int pos = 1;
-        std::string step = S("Step");
-        while (true) {
-            std::string sid = strprintf("%sHelp%02i", fv.c_str(), pos);
-            std::string s = RT(S(sid),tokens);
-            if (s == sid) break;
-            if (s.substr(0, 4) != "TIP-") {
-                std::string message = strprintf("%s %i: %s", step.c_str(), pos, s.c_str());
-                helper_messages.push_back(message);
+        if (!isExpertLevel()) {
+            int pos = 1;
+            std::string step = S("Step");
+            while (true) {
+                std::string sid = strprintf("%sHelp%02i", fv.c_str(), pos);
+                std::string s = RT(S(sid),tokens);
+                if (s == sid) break;
+                if (s.substr(0, 4) != "TIP-") {
+                    std::string message = strprintf("%s %i: %s", step.c_str(), pos, s.c_str());
+                    helper_messages.push_back(message);
+                }
+                pos++;
             }
-            pos++;
         }
 
         std::string mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
@@ -487,12 +503,14 @@ protected:
             CMD_RELOAD
         );
 
-        mbs4 += strprintf(
-            R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
-            SFILE("help", "png").c_str(),
-            CMD_HELP_WITH_ANSWER,
-            S("Help").c_str()
-        );
+        if (!isExpertLevel()) {
+            mbs4 += strprintf(
+                R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
+                SFILE("help", "png").c_str(),
+                CMD_HELP_WITH_ANSWER,
+                S("Help").c_str()
+            );
+        }
 
         if (formula_variants.size() > 1) {
             if (formula_variant_position > 0) {
@@ -522,6 +540,7 @@ protected:
         if (formula == "M02") layout = GBL_FAST_FORMULA;
         else if (formula == "M03") layout = GBL_CROSS_FORMULA;
         gridControlPtr = std::make_shared<RLGridBoard>(layout, variant);
+        if (isExpertLevel()) gridControlPtr->update_layout_for_expert_level();
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
@@ -559,12 +578,16 @@ protected:
             helperListButtonFlipEffectId.clear();
         }
 
-        helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
-        if (!helpButtonPtr) {
-            throw std::runtime_error("Help button is missing from the message controls banner.");
+        helpButtonPtr.reset();
+        helpButtonFlipEffectId.clear();
+        if (!isExpertLevel()) {
+            helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
+            if (!helpButtonPtr) {
+                throw std::runtime_error("Help button is missing from the message controls banner.");
+            }
+            helpButtonFlipEffectId = "flip-help-button-" +
+                                      std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
         }
-        helpButtonFlipEffectId = "flip-help-button-" +
-                                  std::to_string(reinterpret_cast<std::uintptr_t>(helpButtonPtr.get()));
 
         reloadButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_RELOAD);
         if (!reloadButtonPtr) {
@@ -655,6 +678,7 @@ protected:
         captureOutgoingXmlControls();
         clearVariantEffects();
         dismissHelperMessagesList();
+        if (gridControlPtr) gridControlPtr->clear_grid_helper_messages();
         controls.clear();
         control_positions.clear();
         buildVariantControls();
@@ -676,6 +700,12 @@ protected:
         effectsmanager.effects.erase(resultButtonPulsateEffectId);
         effectsmanager.effects.erase(resultFeedbackPulsateEffectId);
         effectsmanager.effects.erase(levelButtonFlipEffectId);
+    }
+
+    bool isExpertLevel() const
+    {
+        return !levelNames.empty() &&
+               level == static_cast<int>(levelNames.size()) - 1;
     }
 
     void captureOutgoingXmlControls()
