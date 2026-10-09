@@ -46,7 +46,7 @@ public:
 
         this->formula = formula;
         if (formula == "M03") {
-            formula_variants = { "M0322", "M0332", "M0342", "M0352", "M0333","M0343" };
+            formula_variants = { "M0322", "M0332", "M0342", "M0352", "M0333", "M0343", "M0353", "M0344", "M0354", "M0355" };
         }
         else if (formula == "M02") {
             formula_variants.clear();
