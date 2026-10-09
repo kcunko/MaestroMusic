@@ -1,7 +1,7 @@
 ID;EN;HR
 VedicMath;Vedematics;Vedematika
 Help;Help;Pomoć
-Level;Level:Easy|Level:Medium|Level:Hard;Težina:Lako|Težina:Srednje|Težina:Teško
+Level;Level:Easy|Level:Medium|Level:Hard|Level:Expert;Težina:Lako|Težina:Srednje|Težina:Teško|Težina:Ekspert
 Step;Step;Korak
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
@@ -18,11 +18,11 @@ M0103Help04;;TIP-Formula za kvadriranje: (kvadrat prve znamenke * 10 + dvostruki
 
 M0202Title;;"Brza formula za množenje" - dvoznamenkasti brojevi blizu {base}
 M0202Rule;;Uvijet: da su oba broja blizu {base} (+-)
-M0202Help01;;Od prvog broja oduzmi {base} i upiši rezultat desno od prvog broja
-M0202Help02;;Od drugog broja oduzmi {base} i upiši rezultat desno od drugog broja
-M0202Help03;;Pomnoži oba rezultata i upiši umnožak ispod rezultata drugog broja
-M0202Help04;;Zbroji rezultat prvog broja sa drugim brojem ili rezultat drugog broja sa prvim brojem i upiši rezultat ispod drugog broja
-M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa {factor} i zbroji sa desnim rezultatom
+M0202Help01;;Od prvog broja oduzmi {base} i upiši rezultat desno od prvog broja.
+M0202Help02;;Od drugog broja oduzmi {base} i upiši rezultat desno od drugog broja.
+M0202Help03;;Pomnoži oba rezultata i upiši umnožak ispod rezultata drugog broja.
+M0202Help04;;Zbroji rezultat prvog broja sa drugim brojem ili rezultat drugog broja sa prvim brojem i upiši rezultat ispod drugog broja.
+M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa {factor} i zbroji sa desnim rezultatom.
 
 M0322Title;;"Množenje križanjem" - dvoznamenkasti sa dvoznamenkastim
 M0332Title;;"Množenje križanjem" - troznamenkasti sa dvoznamenkastim
@@ -30,12 +30,15 @@ M0342Title;;"Množenje križanjem" - četveroznamenkasti sa dvoznamenkastim
 M0352Title;;"Množenje križanjem" - peteroznamenkasti sa dvoznamenkastim
 M0333Title;;"Množenje križanjem" - troznamenkasti sa troznamenkastim
 M0343Title;;"Množenje križanjem" - četveroznamenkasti sa troznamenkastim
-M03Help01;;Prvu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
-M03Help02;;Prvu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
-M03Help03;;Drugu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
-M03Help04;;Drugu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
-M03Help05;;Zbroji drugi i treći umnožak i zbroj stavi u kućicu
-M03Help06;;Zadnju znamenku stavi na desnu stranu rezultata
-M03Help07;;Ostale znamenke pribroji broju lijevo
-M03Help07MD;;Nema ostalih znamenaka pa samo prepiši označeni broj u praznu kućicu
-M03Help08;;Prepiši broj na lijevu stranu rezultata
+M03Help01;;Pomnoži ove dvije znamenke i umnožak stavi u kućicu ispod.
+M03Help02;;Zbroji označene brojeve i stavi u kućicu ispod.
+M03Help03;;Zadnju znamenku stavi na lijevu stranu rezultata.
+M03Help04;;Ostale znamenke pribroji broju lijevo i upiši u kućicu ispod.
+M03Help04MD;;Nema ostalih znamenaka pa samo prepiši označeni broj u praznu kućicu ispod.
+M03Help05;;Prepiši broj na lijevu stranu rezultata.
+M03ListHelp01;;Pomnoži svaku znamenku prvog broja sa svakom znamenkom drugog broja i stavi u kućice ispod od lijeva na desno-gore u diagonalu. Jedna diagonala čini sve umnoške jedne znamenke prvog broja sa svim znamenkama drugog broja.
+M03ListHelp02;;Zbroji sve kolone gdje ima više rezultata i stavi zbroj u kućicu ispod.
+M03ListHelp03;;Zadnju znamenku broja na kućici skroz desno stavi na lijevu stranu rezultata a broj koji čine ostale znamenke zbroji sa zbrojem najbliže kolone lijevo i stavi u praznu kućicu ispod tog zbroja. Uzmi taj rezultat i ponovni postupak u krug dok ne dođeš do kućice skroz lijevo.
+M03ListHelp04;;Prepiši broj sa skroz desne kućice na lijevu stranu rezultata.
+
+

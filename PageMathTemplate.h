@@ -125,6 +125,9 @@ public:
         static std::uniform_int_distribution<int> plusminus(0, 1);
         static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
 
+        gridControlPtr->clear_grid_helper_messages();
+        gridControlPtr->reset_helper_data();
+
         if (formula_variant == "M0102") {
             int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
@@ -132,34 +135,11 @@ public:
             int z3 = nonZeroDigit(randomEngine);
             n1 += 10*z3;
             n2 += 10*z3;
-            gridControlPtr->clear_grid_helper_messages();
-            gridControlPtr->reset_helper_data();
-            gridControlPtr->set_values(
-                0,
-                std::to_string(n1),
-                8,
-                std::to_string(n2),
-                18,
-                std::to_string(n1*n2),
-                animateChanges
-            );
-            gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
-                S("M0102Help01"),
-                "",
-                0, 8, 18,
-                1, 1,
-                1, 1,
-                999);
-            gridControlPtr->add_helper_data(
-                std::to_string(n1*n2),
-                S("M0102Help02"),
-                "",
-                0, 8, 18,
-                0,1,
-                0,1,
-                0
-                );
+            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 18, std::to_string(n1*n2), animateChanges );
+
+            gridControlPtr->add_helper_data( strprintf("%02i", s1), S("M0102Help01"), "", {{0, 1, 1}, {8, 1, 1}}, 18, 999);
+            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0102Help02"), "", {{0, 0, 1}, {8, 0, 1}}, 18, 0 );
+
         } else if (formula_variant == "M0103") {
             int maxo;
             if (level == 0) maxo = 14;
@@ -172,52 +152,13 @@ public:
             int z3 = nonZero2Num(randomEngine);
             n1 += 10*z3;
             n2 += 10*z3;
-            gridControlPtr->clear_grid_helper_messages();
-            gridControlPtr->reset_helper_data();
-            gridControlPtr->set_values(
-                0,
-                std::to_string(n1),
-                8,
-                std::to_string(n2),
-                18,
-                std::to_string(n1*n2),
-                animateChanges
-            );
-            gridControlPtr->add_helper_data(
-                strprintf("%02i", s1),
-                S("M0103Help01"),
-                "",
-                0, 8,18,
-                2, 1,
-                2, 1,
-                999);
-            gridControlPtr->add_helper_data(
-                std::to_string(n1*n2),
-                S("M0103Help02"),
-                "",
-                0, 8, 18,
-                0,2,
-                0,2,
-                0
-            );
-            gridControlPtr->add_helper_data(
-                std::to_string(n1*n2),
-                S("M0103Help03"),
-                "",
-                0, 8, 18,
-                0,2,
-                0,2,
-                0
-            );
-            gridControlPtr->add_helper_data(
-                std::to_string(n1*n2),
-                S("M0103Help04"),
-                "",
-                0, 8, 18,
-                0,2,
-                0,2,
-                0
-                );
+            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 18, std::to_string(n1*n2), animateChanges );
+
+            gridControlPtr->add_helper_data( strprintf("%02i", s1), S("M0103Help01"), "", {{0, 2, 1}, {8, 2, 1}}, 18, 999);
+            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help02"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
+            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help03"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
+            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help04"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
+
         } else if (formula_variant.substr(0, 5) == "M0202") {
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
             int maxo;
@@ -235,218 +176,119 @@ public:
             int res3 = res1*res2;
             int res4 = n1+res2;
             int res = n1*n2;
-
-            gridControlPtr->clear_grid_helper_messages();
-            gridControlPtr->reset_helper_data();
-            gridControlPtr->set_values(
-                0,
-                std::to_string(n1),
-                8,
-                std::to_string(n2),
-                25,
-                std::to_string(n1*n2),
-                animateChanges
-            );
+            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 25, std::to_string(n1*n2), animateChanges );
 
             std::map<std::string, std::string> tokens;
             get_tokens(tokens);
 
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res1),
-                RT(S("M0202Help01"), tokens),
-                "",
-                0, 0, 6,
-                0,10,
-                0,10,
-                999
-                );
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res2),
-                RT(S("M0202Help02"), tokens),
-                "",
-                8, 8, 14,
-                0,10,
-                0,10,
-                999
-                );
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res3),
-                S("M0202Help03"),
-                "",
-                6, 14, 22,
-                0,10,
-                0,10,
-                999
-                );
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res4),
-                S("M0202Help04"),
-                "",
-                0, 14, 16,
-                0,10,
-                0,10,
-                999
-                );
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res4),
-                S("M0202Help04"),
-                "",
-                6, 8, 16,
-                0,10,
-                0,10,
-                999
-                );
-            gridControlPtr->add_helper_data(
-                strprintf("%i", res),
-                RT(S("M0202Help05"), tokens),
-                "",
-                16, 22, 25,
-                0,5,
-                0,5,
-                999
-                );
-        } else if (formula_variant == "M0322") {
-            int maxo;
-            if (level == 0) maxo = 19;
-            else if (level == 1) maxo = 50;
-            else maxo = 99;
-            std::uniform_int_distribution<int> randNum(10, maxo);
-            int n1 = randNum(randomEngine);
-            int a = trunc(n1/10);
-            int b = n1%10;
-            int n2 = randNum(randomEngine);
-            int x = trunc(n2/10);
-            int y = n2%10;
-            gridControlPtr->clear_grid_helper_messages();
-            gridControlPtr->reset_helper_data();
-            gridControlPtr->set_values(
-                0,
-                std::to_string(n1),
-                8,
-                std::to_string(n2),
-                40,
-                std::to_string(n1*n2),
-                animateChanges
-            );
+            gridControlPtr->add_helper_data( strprintf("%i", res1), RT(S("M0202Help01"), tokens), "", {{0, 0, 10}}, 6, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res2), RT(S("M0202Help02"), tokens), "", {{8, 0, 10}}, 14, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res3), S("M0202Help03"), "", {{6, 0, 10}, {14, 0, 10}}, 22, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{0, 0, 10}, {14, 0, 10}}, 16, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{6, 0, 10}, {8, 0, 10}}, 16, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", res), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 25, 999 );
+
+        } else if (formula == "M03")  {
+
+            std::string fv = formula_variant.substr(3,2);
+            int n1len = std::stoi(fv.substr(0,1));
+            int n2len = std::stoi(fv.substr(1,1));
+
+            int gx = gridControlPtr->grid_x;
+            int gy = gridControlPtr->grid_y;
+
+            auto result_pos = (gy-1)*gx;
+
+            int m1 = pow(10,n1len);
+            int m2 = pow(10,n2len);
+            if (level == 0) {
+                m1 = m1 / 4;
+                m2 = m2 / 4;
+            }
+            else if (level == 1) {
+                m1 = m1 / 2;
+                m2 = m2 / 2;
+            }
+
+            std::uniform_int_distribution<int> randNum1(pow(10,n1len-1), m1);
+            std::uniform_int_distribution<int> randNum2(pow(10,n2len-1), m2);
+            int n1 = randNum1(randomEngine);
+            int n2 = randNum2(randomEngine);
+            gridControlPtr->set_values( 0, std::to_string(n1), gx, std::to_string(n2), result_pos, std::to_string(n1*n2), animateChanges );
 
             std::map<std::string, std::string> tokens;
             get_tokens(tokens);
 
-            // Prvu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
-            gridControlPtr->add_helper_data(
-                strprintf("%i", a*x),
-                RT(S("M03Help01"), tokens),
-                "",
-                0, 8, 16,
-                0,1,
-                0,1,
-                999
-                );
+            std::vector<int> sum;
+            std::map<int, std::vector<int>> sum_ndx_list;
+            for (int i = 0; i < gx; i++ ) sum.push_back(0);
 
-            // Prvu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
-            gridControlPtr->add_helper_data(
-                strprintf("%i", a*y),
-                RT(S("M03Help02"), tokens),
-                "",
-                0, 8, 18,
-                0,1,
-                1,1,
-                999
-                );
+            // umnošci
+            for (int i = n1len-1; i >= 0; i--) {
+                for (int j = n2len-1; j >=0; j--) {
+                    int posa = i;
+                    int a = n1;
+                    if (posa > 0) a /= pow(10, posa);
+                    a = a % 10;
 
-            // Drugu znamenku prvog broja pomnoži sa prvom znamenkom drugog broja i umnožak stavi u kućicu
-            gridControlPtr->add_helper_data(
-                strprintf("%i", b*x),
-                RT(S("M03Help03"), tokens),
-                "",
-                0, 8, 20,
-                1,1,
-                0,1,
-                999
-                );
+                    int posx = j;
+                    int x = n2;
+                    if (posx>0) x /= pow(10, posx);
+                    x = x % 10;
 
-            // Drugu znamenku prvog broja pomnoži sa drugom znamenkom drugog broja i umnožak stavi u kućicu
-            gridControlPtr->add_helper_data(
-                strprintf("%i", b*y),
-                RT(S("M03Help04"), tokens),
-                "",
-                0, 8, 22,
-                1,1,
-                1,1,
-                999
-                );
+                    int ri = (3+j)*gx-1-i-j;
+                    sum[ri%gx]+= a*x;
+                    sum_ndx_list[ri%gx].emplace_back(ri);
+                    gridControlPtr->add_helper_data( strprintf("%i", a*x), RT(S("M03Help01"), tokens), "", {{0, n1len-i-1, 1}, {gx, n2len-j-1, 1}}, ri, 999 );
+                }
+            }
 
-            // Zbroji drugi i treći umnožak i zbroj stavi u kućicu
-            gridControlPtr->add_helper_data(
-                strprintf("%i", (a*y + b*x)),
-                RT(S("M03Help05"), tokens),
-                "",
-                18, 20, 26,
-                0,2,
-                0,2,
-                999
-                );
+            // sume
+            for (int i = 0; i < n1len-1; i++ ) {
+                std::vector<ItemSelectionData> item_selection_data;
+                for (auto & d : sum_ndx_list[i+1]) {
+                    item_selection_data.emplace_back( ItemSelectionData{d, 0, 999 } );
+                }
+                int ri = (gy-3)*gx+i+1;
+                gridControlPtr->add_helper_data( strprintf("%i", sum[i+1]), RT(S("M03Help02"), tokens), "", item_selection_data, ri, 999 );
+            }
 
-            // Zadnju znamenku stavi na desnu stranu rezultata
-            gridControlPtr->add_helper_data(
-                strprintf("%i", ((b*y)%10)),
-                RT(S("M03Help06"), tokens),
-                "",
-                22, 22, 40,
-                -1,1,
-                -1,1,
-                999
-                );
+            // finalna kalkulacija
+            int res = 0;
+            int finalres = 0;
+            for (int i = 0; i < n1len; i++ ) {
+                int ri = (gy-1)*gx-1-i;
+                int rri = ri;
+                if (i == 0) rri = 3*gx-1;
+                {
+                    std::vector<ItemSelectionData> item_selection_data;
+                    item_selection_data.emplace_back( ItemSelectionData{rri,-1, 1 } );
+                    res = sum[gx-2-i] + sum[gx-1-i]/10;
+                    finalres = (sum[gx-1-i]%10)*pow(10,i) + finalres;
+                    std::string frstr = strprintf("%i", finalres);
+                    while (frstr.length() != i+1) frstr = "0" + frstr;
+                    gridControlPtr->add_helper_data( frstr, RT(S("M03Help03"), tokens), "", item_selection_data, result_pos, 0 );
+                }
+                {
+                    std::vector<ItemSelectionData> item_selection_data;
+                    int respos = ri - gx - 1;
+                    int frespos = respos+gx;
+                    if (i == n1len-1) {
+                        respos = 3*gx;
+                    }
+                    sum[gx - 2 - i] += sum[gx-1-i]/10;
+                    item_selection_data.emplace_back( ItemSelectionData{rri,0, -1 } );
+                    item_selection_data.emplace_back( ItemSelectionData{respos,0, 999 } );
+                    gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Help04"), tokens), "", item_selection_data, frespos, 999, RT(S("M03Help04MD"), tokens) );
+                }
+            }
 
-            int v = (a*y + b*x)+trunc(b*y/10);
-            // Ostale znamenke pribroji broju lijevo
-            gridControlPtr->add_helper_data(
-                strprintf("%i", v),
-                RT(S("M03Help07"), tokens),
-                "",
-                22, 26, 34,
-                0,-1,
-                0,999,
-                999,
-                RT(S("M03Help07MD"), tokens)
-                );
-
-            // Zadnju znamenku stavi na desnu stranu rezultata
-
-            int res = (v%10)*10 + (b*y)%10;
-            gridControlPtr->add_helper_data(
-                strprintf("%02i", res),
-                RT(S("M03Help06"), tokens),
-                "",
-                34, 34, 40,
-                -1,1,
-                -1,1,
-                0
-                );
-
-            v = a*x+trunc(v/10);
-            //  Ostale znamenke pribroji broju lijevo
-            gridControlPtr->add_helper_data(
-                strprintf("%i", v),
-                RT(S("M03Help07"), tokens),
-                "",
-                16, 34, 32,
-                0,999,
-                0,-1,
-                999,
-                RT(S("M03Help07MD"), tokens)
-                );
-
-            // Prepiši broj na lijevu stranu rezultata
-            gridControlPtr->add_helper_data(
-                strprintf("%i", a*x),
-                RT(S("M03Help08"), tokens),
-                "",
-                32, 32, 40,
-                0,999,
-                0,999,
-                0
-                );
+            {
+                std::vector<ItemSelectionData> item_selection_data;
+                int respos = gx*(gy-2);
+                item_selection_data.emplace_back( ItemSelectionData{respos,0, 999 } );
+                gridControlPtr->add_helper_data( strprintf("%i", n1*n2), RT(S("M03Help05"), tokens), "", item_selection_data, result_pos, 0 );
+            }
 
         }
     }
@@ -580,11 +422,14 @@ protected:
         std::map<std::string, std::string> tokens;
         get_tokens(tokens);
 
+        std::string fv = formula_variant;
+        if (formula == "M03") fv = formula+"List";
+
         helper_messages.clear();
         int pos = 1;
         std::string step = S("Step");
         while (true) {
-            std::string sid = strprintf("%sHelp%02i", formula_variant.c_str(), pos);
+            std::string sid = strprintf("%sHelp%02i", fv.c_str(), pos);
             std::string s = RT(S(sid),tokens);
             if (s == sid) break;
             if (s.substr(0, 4) != "TIP-") {
@@ -672,10 +517,11 @@ protected:
         }
         mbs4 += "</div>";
 
+        std::string variant = formula_variant.substr(3,2);
         auto layout = GBL_MULTIPLY;
         if (formula == "M02") layout = GBL_FAST_FORMULA;
-        else if (formula == "M03") layout = GBL_CROSS_FORMULA_2_2;
-        gridControlPtr = std::make_shared<RLGridBoard>(layout);
+        else if (formula == "M03") layout = GBL_CROSS_FORMULA;
+        gridControlPtr = std::make_shared<RLGridBoard>(layout, variant);
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
