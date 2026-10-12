@@ -25,15 +25,25 @@ M0202Help04;;Zbroji rezultat prvog broja sa drugim brojem ili rezultat drugog br
 M0202Help05;;Pomnoži lijevi rezultat iz zadnje linije sa {factor} i zbroji sa desnim rezultatom.
 
 M0322Title;;"Množenje križanjem" - dvoznamenkasti sa dvoznamenkastim
+M0322Rule;;a1b1 / a1b2+a2b1 / a2b2
 M0332Title;;"Množenje križanjem" - troznamenkasti sa dvoznamenkastim
+M0332Rule;;a1b1 / a1b2+a2b1 / a2b2+a3b1 / a3b2
 M0342Title;;"Množenje križanjem" - četveroznamenkasti sa dvoznamenkastim
+M0342Rule;;a1b1 / a1b2+a2b1 / a2b2+a3b1 / a3b2+a4b1 / a4b2
 M0352Title;;"Množenje križanjem" - peteroznamenkasti sa dvoznamenkastim
+M0352Rule;;a1b1 / a1b2+a2b1 / a2b2+a3b1 / a3b2+a4b1 / a4b2+a5b1 / a5b2
 M0333Title;;"Množenje križanjem" - troznamenkasti sa troznamenkastim
+M0333Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a2b3+a3b2 / a3b3
 M0343Title;;"Množenje križanjem" - četveroznamenkasti sa troznamenkastim
+M0343Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a2b3+a3b2+a4b1 / a3b3+a4b2 / a4b3
 M0353Title;;"Množenje križanjem" - peteroznamenkasti sa troznamenkastim
+M0353Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a2b3+a3b2+a4b1 / a3b3+a4b2+a5b1 / a4b3+a5b2 / a5b3
 M0344Title;;"Množenje križanjem" - četveroznamenkasti sa četveroznamenkastim
+M0344Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a1b4+a2b3+a3b2+a4b1 / a2b4+a3b3+a4b2 / a3b4+a4b3 / a4b4
 M0354Title;;"Množenje križanjem" - peteroznamenkasti sa četveroznamenkastim
+M0354Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a1b4+a2b3+a3b2+a4b1 / a2b4+a3b3+a4b2+a5b1 / a3b4+a4b3+a5b2 / a4b4+a5b3 / a5b4
 M0355Title;;"Množenje križanjem" - peteroznamenkasti sa peteroznamenkastim
+M0355Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a1b4+a2b3+a3b2+a4b1 / a1b5+a2b4+a3b3+a4b2+a5b1 / a2b5+a3b4+a4b3+a5b2 / a3b5+a4b4+a5b3 / a4b5+a5b4 / a5b5
 
 M03Help01;;Pomnoži ove dvije znamenke i umnožak stavi u kućicu ispod.
 M03Help02;;Zbroji označene brojeve i stavi u kućicu ispod.
