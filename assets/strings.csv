@@ -48,12 +48,19 @@ M0355Rule;;a1b1 / a1b2+a2b1 / a1b3+a2b2+a3b1 / a1b4+a2b3+a3b2+a4b1 / a1b5+a2b4+a
 M03Help01;;Pomnoži ove dvije znamenke i umnožak stavi u kućicu ispod.
 M03Help02;;Zbroji označene brojeve i stavi u kućicu ispod.
 M03Help03;;Zadnju znamenku stavi na lijevu stranu rezultata.
-M03Help04;;Ostale znamenke pribroji broju lijevo i upiši u kućicu ispod.
+M03Help04;;Broj koji čine ostale znamenke pribroji broju lijevo i upiši u kućicu ispod.
 M03Help04MD;;Nema ostalih znamenaka pa samo prepiši označeni broj u praznu kućicu ispod.
 M03Help05;;Prepiši broj na lijevu stranu rezultata.
+
 M03ListHelp01;;Pomnoži svaku znamenku prvog broja sa svakom znamenkom drugog broja i stavi u kućice ispod od lijeva na desno-gore u diagonalu. Jedna diagonala čini sve umnoške jedne znamenke prvog broja sa svim znamenkama drugog broja.
 M03ListHelp02;;Zbroji sve kolone gdje ima više rezultata i stavi zbroj u kućicu ispod.
 M03ListHelp03;;Zadnju znamenku broja na kućici skroz desno stavi na lijevu stranu rezultata a broj koji čine ostale znamenke zbroji sa zbrojem najbliže kolone lijevo i stavi u praznu kućicu ispod tog zbroja. Uzmi taj rezultat i ponovni postupak u krug dok ne dođeš do kućice skroz lijevo.
 M03ListHelp04;;Prepiši broj sa skroz desne kućice na lijevu stranu rezultata.
+
+M03Hard01;;Izračunaj broj po formuli koja piše u kućici.
+M03Hard02;;Zadnju znamenku stavi na lijevu stranu rezultata.
+M03Hard03;;Broj koji čine ostale znamenke pribroji broju lijevo.
+M03Hard04;;Broj koji čine ostale znamenke pribroji broju lijevo i upiši u lijevu stranu rezultata.
+M03Hard05;;Prepiši broj na lijevu stranu rezultata.
 
 

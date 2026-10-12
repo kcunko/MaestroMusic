@@ -12,6 +12,8 @@
 #include <random>
 #include <string>
 
+#include <boost/algorithm/string.hpp>
+
 #include "RLFileListBrowser.h"
 #include "project_info.h"
 
@@ -128,6 +130,9 @@ public:
         gridControlPtr->clear_grid_helper_messages();
         gridControlPtr->reset_helper_data();
 
+        // ***********************************************************************************************************
+        // * M01
+
         if (formula_variant == "M0102") {
             int n1 = nonZeroDigit(randomEngine);
             int n2 = 10 - n1;
@@ -159,7 +164,12 @@ public:
             gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help03"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
             gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help04"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
 
-        } else if (formula_variant.substr(0, 5) == "M0202") {
+        }
+
+        // ***********************************************************************************************************
+        // * M02
+
+        else if (formula_variant.substr(0, 5) == "M0202") {
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
             int maxo;
             if (level == 0) maxo = 9;
@@ -196,16 +206,21 @@ public:
             gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{6, 0, 10}, {8, 0, 10}}, 16, 999 );
             gridControlPtr->add_helper_data( strprintf("%i", res), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 24, 999 );
 
-        } else if (formula == "M03")  {
+        }
+
+        // ***********************************************************************************************************
+        // * M03
+
+        else if (formula == "M03")  {
 
             std::string fv = formula_variant.substr(3,2);
             int n1len = std::stoi(fv.substr(0,1));
             int n2len = std::stoi(fv.substr(1,1));
 
             int gx = gridControlPtr->grid_x;
-            int gy = gridControlPtr->grid_y;
-
-            auto result_pos = (gy-1)*gx;
+            int gy = gridControlPtr->get_source_grid_y();
+            int source_result_pos = (gy-1)*gx;
+            int result_pos = gridControlPtr->get_result_grid_position();
 
             int m1 = pow(10,n1len);
             int m2 = pow(10,n2len);
@@ -232,6 +247,11 @@ public:
             for (int i = 0; i < gx; i++ ) sum.push_back(0);
 
             // umnošci
+
+            const std::string ht01 = RT(S("M03Hard01"), tokens);
+            int saveri = -1;
+            std::string saveRes;
+
             for (int i = n1len-1; i >= 0; i--) {
                 for (int j = n2len-1; j >=0; j--) {
                     int posa = i;
@@ -247,7 +267,18 @@ public:
                     int ri = (3+j)*gx-1-i-j;
                     sum[ri%gx]+= a*x;
                     sum_ndx_list[ri%gx].emplace_back(ri);
-                    gridControlPtr->add_helper_data( strprintf("%i", a*x), RT(S("M03Help01"), tokens), "", {{0, n1len-i-1, 1}, {gx, n2len-j-1, 1}}, ri, 999 );
+
+                    if (isEasyLevel()) {
+                        gridControlPtr->add_helper_data( strprintf("%i", a*x), RT(S("M03Help01"), tokens), "", {{0, n1len-i-1, 1}, {gx, n2len-j-1, 1}}, ri, 999 );
+                    } else if  (isMediumLevel() && ((ri%gx == 0) || (ri%gx == gx-1))) {
+                        if (ri%gx == gx-1) {
+                            saveri = ri;
+                            saveRes = strprintf("%i", a*x);
+                        } else {
+                            gridControlPtr->add_helper_data( strprintf("%i", a*x), ht01, "", {{ri, 0, 999 } }, ri, 999, ht01 );
+                        }
+                    }
+
                 }
             }
 
@@ -258,7 +289,15 @@ public:
                     item_selection_data.emplace_back( ItemSelectionData{d, 0, 999 } );
                 }
                 int ri = (gy-3)*gx+i+1;
-                gridControlPtr->add_helper_data( strprintf("%i", sum[i+1]), RT(S("M03Help02"), tokens), "", item_selection_data, ri, 999 );
+                if (isEasyLevel()) {
+                    gridControlPtr->add_helper_data( strprintf("%i", sum[i+1]), RT(S("M03Help02"), tokens), "", item_selection_data, ri, 999 );
+                } else if (isMediumLevel()) {
+                    gridControlPtr->add_helper_data( strprintf("%i", sum[i+1]), ht01, "", {{ri, 0, 999 } }, ri, 999, ht01 );
+                }
+            }
+
+            if (saveri>=0) {
+                gridControlPtr->add_helper_data( saveRes, ht01, "", {{saveri, 0, 999 } }, saveri, 999, ht01 );
             }
 
             // finalna kalkulacija
@@ -267,7 +306,13 @@ public:
             for (int i = 0; i < n1len + (n2len-2); i++ ) {
                 int ri = (gy-1)*gx-1-i;
                 int rri = ri;
-                if (i == 0) rri = 3*gx-1;
+                if (isMediumLevel()) {
+                    rri = i == 0
+                        ? 3*gx-1
+                        : (gy-3)*gx+gx-1-i;
+                } else if (i == 0) {
+                    rri = 3*gx-1;
+                }
                 {
                     std::vector<ItemSelectionData> item_selection_data;
                     item_selection_data.emplace_back( ItemSelectionData{rri,-1, 1 } );
@@ -275,7 +320,11 @@ public:
                     finalres = (sum[gx-1-i]%10)*pow(10,i) + finalres;
                     std::string frstr = strprintf("%i", finalres);
                     while (frstr.length() != i+1) frstr = "0" + frstr;
-                    gridControlPtr->add_helper_data( frstr, RT(S("M03Help03"), tokens), "", item_selection_data, result_pos, 0 );
+                    if (isEasyLevel()) {
+                        gridControlPtr->add_helper_data( frstr, RT(S("M03Help03"), tokens), "", item_selection_data, result_pos, 0 );
+                    } else if (isMediumLevel()) {
+                        gridControlPtr->add_helper_data( frstr, RT(S("M03Hard02"), tokens), "", item_selection_data, source_result_pos, 0 );
+                    }
                 }
                 {
                     std::vector<ItemSelectionData> item_selection_data;
@@ -287,7 +336,14 @@ public:
                     sum[gx - 2 - i] += sum[gx-1-i]/10;
                     item_selection_data.emplace_back( ItemSelectionData{rri,0, -1 } );
                     item_selection_data.emplace_back( ItemSelectionData{respos,0, 999 } );
-                    gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Help04"), tokens), "", item_selection_data, frespos, 999, RT(S("M03Help04MD"), tokens) );
+                    if (isEasyLevel()) {
+                        gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Help04"), tokens), "", item_selection_data, frespos, 999, RT(S("M03Help04MD"), tokens));
+                    } else if (isMediumLevel()) {
+                        if (i != n1len + (n2len-2) - 1)
+                            gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Hard03"), tokens), "", item_selection_data, respos, 999 );
+                        else
+                            gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Hard04"), tokens), "", item_selection_data, source_result_pos, 0, RT(S("M03Hard05"), tokens) );
+                    }
                 }
             }
 
@@ -295,7 +351,8 @@ public:
                 std::vector<ItemSelectionData> item_selection_data;
                 int respos = gx*(gy-2);
                 item_selection_data.emplace_back( ItemSelectionData{respos,0, 999 } );
-                gridControlPtr->add_helper_data( strprintf("%i", n1*n2), RT(S("M03Help05"), tokens), "", item_selection_data, result_pos, 0 );
+                if (isEasyLevel())
+                    gridControlPtr->add_helper_data( strprintf("%i", n1*n2), RT(S("M03Help05"), tokens), "", item_selection_data, source_result_pos, 0 );
             }
 
         }
@@ -387,9 +444,9 @@ public:
             );
             return nullptr;
         } else if (cmd->id == CmdID::CMD_CHANGE_LEVEL) {
-            const bool wasExpertLevel = isExpertLevel();
+            auto prevlevel = level;
             level = (level + 1) % static_cast<int>(levelNames.size());
-            if (wasExpertLevel != isExpertLevel()) {
+            if ((prevlevel != level) && (isExpertLevel() || (formula == "M03"))) {
                 resetVariantControls();
                 return nullptr;
             }
@@ -440,6 +497,7 @@ protected:
         if (formula == "M03") fv = formula+"List";
 
         helper_messages.clear();
+
         if (!isExpertLevel()) {
             int pos = 1;
             std::string step = S("Step");
@@ -478,12 +536,12 @@ protected:
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
 
-        std::string rule = S(strprintf("%sRule", formula_variant.c_str()));
+        std::string rule = RT(S(strprintf("%sRule", formula_variant.c_str())), tokens);
 
         if (rule.length() > 10) {
             const std::string& mbs3 = strprintf(
                 R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
-                RT(rule,tokens).c_str()
+                rule.c_str()
             );
             messageRuleBannerPtr = std::make_shared<RLXMLControl>(mbs3);
             addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
@@ -503,7 +561,7 @@ protected:
             CMD_RELOAD
         );
 
-        if (!isExpertLevel()) {
+        if ((!isExpertLevel()) && (! ((formula == "M03") && isHardLevel()))) {
             mbs4 += strprintf(
                 R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
                 SFILE("help", "png").c_str(),
@@ -540,6 +598,16 @@ protected:
         if (formula == "M02") layout = GBL_FAST_FORMULA;
         else if (formula == "M03") layout = GBL_CROSS_FORMULA;
         gridControlPtr = std::make_shared<RLGridBoard>(layout, variant);
+        if (isMediumLevel()  && (formula == "M03")) {
+            std::vector<std::string> ruleTokens;
+            boost::split(ruleTokens, rule, boost::is_any_of("/"));
+            for (std::string& ruleToken : ruleTokens) {
+                boost::trim(ruleToken);
+            }
+            gridControlPtr->update_layout_for_medium_level(ruleTokens);
+        } else if (isHardLevel() && (formula == "M03")) {
+            gridControlPtr->update_layout_for_hard_level();
+        }
         if (isExpertLevel()) gridControlPtr->update_layout_for_expert_level();
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
@@ -580,7 +648,7 @@ protected:
 
         helpButtonPtr.reset();
         helpButtonFlipEffectId.clear();
-        if (!isExpertLevel()) {
+        if ((!isExpertLevel()) && (! ((formula == "M03") && isHardLevel())) ) {
             helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
             if (!helpButtonPtr) {
                 throw std::runtime_error("Help button is missing from the message controls banner.");
@@ -702,10 +770,24 @@ protected:
         effectsmanager.effects.erase(levelButtonFlipEffectId);
     }
 
-    bool isExpertLevel() const
+    bool isExpertLevel()
     {
-        return !levelNames.empty() &&
-               level == static_cast<int>(levelNames.size()) - 1;
+        return level == 3;
+    }
+
+    bool isHardLevel()
+    {
+        return level == 2;
+    }
+
+    bool isMediumLevel()
+    {
+        return level == 1;
+    }
+
+    bool isEasyLevel()
+    {
+        return level == 0;
     }
 
     void captureOutgoingXmlControls()
