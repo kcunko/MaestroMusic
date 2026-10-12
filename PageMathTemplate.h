@@ -446,7 +446,7 @@ public:
         } else if (cmd->id == CmdID::CMD_CHANGE_LEVEL) {
             auto prevlevel = level;
             level = (level + 1) % static_cast<int>(levelNames.size());
-            if ((prevlevel != level) && (isExpertLevel() || (formula == "M03"))) {
+            if (prevlevel != level)  {
                 resetVariantControls();
                 return nullptr;
             }
@@ -538,7 +538,7 @@ protected:
 
         std::string rule = RT(S(strprintf("%sRule", formula_variant.c_str())), tokens);
 
-        if (rule.length() > 10) {
+        if (isEasyLevel() || isMediumLevel()) {
             const std::string& mbs3 = strprintf(
                 R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
                 rule.c_str()
