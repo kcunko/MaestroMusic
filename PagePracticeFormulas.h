@@ -9,8 +9,10 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <functional>
 #include <random>
 #include <string>
+#include <utility>
 
 #include <boost/algorithm/string.hpp>
 
@@ -41,10 +43,20 @@ public:
     std::string factorstr;
 };
 
-class PageMathTemplate : public RLPage {
+class PagePracticeFormulas : public RLPage {
 public:
 
-    PageMathTemplate(const std::string& formula, r::Rectangle position) : RLPage(formula, position) {
+    PagePracticeFormulas(
+        const std::string& formula,
+        r::Rectangle position,
+        std::function<void()> onHome
+    )
+        : RLPage(formula, position),
+          onHome(std::move(onHome))
+    {
+        if (!this->onHome) {
+            throw std::invalid_argument("Home navigation callback must be provided.");
+        }
 
         this->formula = formula;
         if (formula == "M03") {
@@ -407,7 +419,10 @@ public:
         }
         if (!cmd) return nullptr;
 
-        if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
+        if (cmd->id == CmdID::CMD_HOME) {
+            onHome();
+            return nullptr;
+        } else if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
             effectsmanager.effects.erase(helpButtonFlipEffectId);
             RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
                 helpButtonPtr->getFlipAnglePtr(),
@@ -555,6 +570,11 @@ protected:
                 CMD_CHANGE_LEVEL
             );
         }
+
+        mbs4 += strprintf(
+            R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="home.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
+            CMD_HOME
+        );
 
         mbs4 += strprintf(
             R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="reload.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
@@ -994,6 +1014,7 @@ protected:
 
     std::string formula;
     std::string formula_variant;
+    std::function<void()> onHome;
     int formula_variant_position = 0;
     int level = 0;
     std::vector<std::string> formula_variants;

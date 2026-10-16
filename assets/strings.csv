@@ -3,6 +3,9 @@ VedicMath;Vedematics;Vedematika
 Help;Help;Pomoć
 Level;Level:Easy|Level:Medium|Level:Hard|Level:Expert;Težina:Lako|Težina:Srednje|Težina:Teško|Težina:Ekspert
 Step;Step;Korak
+Practice;Practice;Vježba
+Game;Play game;Igra
+MainMenuTitle;;Učite uz igru matematičke formule za brzo računanje na pamet proizašle iz starih Vedskih spisa.
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.

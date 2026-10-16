@@ -7,9 +7,22 @@
 
 #include "ScreenRenderer.h"
 
-class MainScreenRenderer : public ScreenRenderer{
+class MainScreenRenderer : public ScreenRenderer {
+public:
+    bool preDraw();
+
 protected:
     void initializePages() override;
+
+    void initializePracticePages();
+
+    void initializeGamePage();
+
+private:
+    void requestMainMenu();
+    void replacePages();
+
+    bool mainMenuRequested = false;
 };
 
 
