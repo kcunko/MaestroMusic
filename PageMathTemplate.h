@@ -594,9 +594,9 @@ protected:
         mbs4 += "</div>";
 
         std::string variant = formula_variant.substr(3,2);
-        auto layout = GBL_MULTIPLY;
-        if (formula == "M02") layout = GBL_FAST_FORMULA;
-        else if (formula == "M03") layout = GBL_CROSS_FORMULA;
+        auto layout = GBL_MULTIPLY_FIRST_FORMULA;
+        if (formula == "M02") layout = GBL_MULTIPLY_FAST_FORMULA;
+        else if (formula == "M03") layout = GBL_MULTIPLY_CROSS_FORMULA;
         gridControlPtr = std::make_shared<RLGridBoard>(layout, variant);
         if (isMediumLevel()  && (formula == "M03")) {
             std::vector<std::string> ruleTokens;
