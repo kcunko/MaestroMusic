@@ -4,6 +4,7 @@
 
 #include "MainScreenRenderer.h"
 #include "PageMainMenu.h"
+#include "PagePlayGameStart.h"
 #include "PagePracticeFormulas.h"
 
 void MainScreenRenderer::initializePages() {
@@ -58,15 +59,51 @@ void MainScreenRenderer::initializePracticePages() {
 void MainScreenRenderer::initializeGamePage() {
     replacePages();
 
-    auto pPtr = std::make_shared<PagePracticeFormulas>(
-        "M01",
+    auto pPtr = std::make_shared<PagePlayGameStart>(
         r::Rectangle{0, 0, float(screenW), float(screenH)},
+        [this](CmdID command) {
+            handleGameCommand(command);
+        },
         [this]() {
             requestMainMenu();
         }
     );
-    pPtr->init();
     addPage(pPtr);
+}
+
+void MainScreenRenderer::handleGameCommand(CmdID command)
+{
+    if (command == CMD_START_SOLO) {
+        startSoloGame();
+    } else if (command == CMD_START_MULTIPLAYER) {
+        startMultiplayerGame();
+    }
+}
+
+void MainScreenRenderer::startSoloGame()
+{
+    const RLPagePtr page = getCurrentPage();
+    if (page) {
+        page->addMessageBox(
+            "Starting solo game!",
+            screenW * 0.1f,
+            screenH * 0.15f,
+            screenW * 0.8f
+        );
+    }
+}
+
+void MainScreenRenderer::startMultiplayerGame()
+{
+    const RLPagePtr page = getCurrentPage();
+    if (page) {
+        page->addMessageBox(
+            "Starting multiplayer game!",
+            screenW * 0.1f,
+            screenH * 0.15f,
+            screenW * 0.8f
+        );
+    }
 }
 
 bool MainScreenRenderer::preDraw() {

@@ -6,6 +6,7 @@
 #define _MAINSCREENRENDERER_H
 
 #include "ScreenRenderer.h"
+#include "commands.h"
 
 class MainScreenRenderer : public ScreenRenderer {
 public:
@@ -19,6 +20,9 @@ protected:
     void initializeGamePage();
 
 private:
+    void handleGameCommand(CmdID command);
+    void startSoloGame();
+    void startMultiplayerGame();
     void requestMainMenu();
     void replacePages();
 

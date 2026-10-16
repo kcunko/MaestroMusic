@@ -10,6 +10,11 @@ Solo;Solo Game;Solo igra
 PlayServer;Open new multiplayer game;Otvori igru za više igrača
 PlayClient;Connect to game on local network;Priključi se igri na lokalnoj mreži
 EnterNickname;Enter your nickname;Unesite svoj nadimak
+Start;Start;Start
+OK;OK;U redu
+Cancel;Cancel;Odustani
+WaitingForPlayers;Waiting for other players...;Čekam ostale igrače...
+SearchingForGame;Searching for available games...;Tražim dostupne igre...
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
@@ -69,5 +74,4 @@ M03Hard02;;Zadnju znamenku stavi na lijevu stranu rezultata.
 M03Hard03;;Broj koji čine ostale znamenke pribroji broju lijevo.
 M03Hard04;;Broj koji čine ostale znamenke pribroji broju lijevo i upiši u lijevu stranu rezultata.
 M03Hard05;;Prepiši broj na lijevu stranu rezultata.
-
 
