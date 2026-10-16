@@ -44,6 +44,7 @@ public:
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
 
         menuGridPtr = std::make_shared<RLGridItem>(4, 1);
+        menuGridPtr->setCellBordersVisible(false);
         practiceButtonPtr = menuGridPtr->addIconTextButton(
             1,
             "book.png",
