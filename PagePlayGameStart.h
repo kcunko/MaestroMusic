@@ -355,7 +355,7 @@ private:
 
         std::string gameTitleBanner = strprintf(
             R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
-            escapeXml(S("Ga")).c_str()
+            escapeXml(S("Game")).c_str()
         );
         gameTitleBanner += strprintf(
                 R"(<text icon="planck_bw.png" bgcolor="255,255,255" margin-left="2sc" padding="1sc" height="4sc">%s</text></div>)",
