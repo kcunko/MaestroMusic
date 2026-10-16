@@ -6,6 +6,10 @@ Step;Step;Korak
 Practice;Practice;Vježba
 Game;Play game;Igra
 MainMenuTitle;;Učite uz igru matematičke formule za brzo računanje na pamet proizašle iz starih Vedskih spisa.
+Solo;Solo Game;Solo igra
+PlayServer;Open new multiplayer game;Otvori igru za više igrača
+PlayClient;Connect to game on local network;Priključi se igri na lokalnoj mreži
+EnterNickname;Enter your nickname;Unesite svoj nadimak
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.

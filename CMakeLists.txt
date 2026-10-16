@@ -17,9 +17,15 @@ cmake_minimum_required(VERSION 3.22.1)
 project("MaestroVedicMath")
 
 set(CMAKE_CXX_STANDARD 17)
+add_compile_definitions(BOOST_ERROR_CODE_HEADER_ONLY)
 
 #set(PLATFORM_WINDOWS)
 add_compile_definitions(PLATFORM_WINDOWS)
+add_compile_definitions(_WIN32_WINNT=0x0601)
+
+if(MSVC)
+    add_compile_options(/bigobj)
+endif()
 
 #-DCMAKE_TOOLCHAIN_FILE=build/build/Debug/generators/conan_toolchain.cmake
 
@@ -28,6 +34,7 @@ find_package(raylib REQUIRED)
 find_package(OpenSSL REQUIRED)
 find_package(cryptopp REQUIRED)
 find_package(boost REQUIRED)
+find_package(Threads REQUIRED)
 find_package(stb REQUIRED)
 find_package( miniaudio REQUIRED )
 
@@ -70,6 +77,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         #template/helpers/native-lib.cpp
         template/helpers/FileLoader.cpp
         template/helpers/crypttxt.cpp
+        template/helpers/NetLink.cpp
         template/rlcontrols/ScreenRenderer.cpp
         template/rlcontrols/RLListBrowser.cpp
         template/rlcontrols/RLPage.cpp
@@ -85,7 +93,27 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         #miniaudio::miniaudio
         boost::boost
         openssl::openssl
+        Threads::Threads
+        ws2_32
+        iphlpapi
         #android
         #log
         #GLESv2 EGL
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(NetLinkIntegrationTests
+            template/tests/NetLinkIntegrationTests.cpp
+            template/helpers/NetLink.cpp
+    )
+    target_include_directories(NetLinkIntegrationTests PRIVATE template/helpers)
+    target_link_libraries(NetLinkIntegrationTests
+            boost::boost
+            openssl::openssl
+            Threads::Threads
+            ws2_32
+            iphlpapi
+    )
+    add_test(NAME NetLinkIntegrationTests COMMAND NetLinkIntegrationTests)
+endif()

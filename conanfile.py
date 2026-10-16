@@ -22,6 +22,7 @@ class ExampleRecipe(ConanFile):
         self.requires("openssl/3.1.4")
         self.requires("zlib/1.3")
         self.requires("cryptopp/8.7.0")
+        #self.requires("qr-code-generator/1.8.0")
         #self.requires("pdfium/95.0.4629")
 
     def layout(self):
