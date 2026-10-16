@@ -38,10 +38,9 @@ public:
         }
 
         const std::string titleBanner = strprintf(
-            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
-            APP_ICON,
-            APP_NAME,
-            APP_VERSION
+            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="30sc"/><br/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            "MaestroMath.png",
+            APP_NAME
         );
         titleBannerPtr = std::make_shared<RLXMLControl>(titleBanner);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
@@ -56,6 +55,10 @@ public:
         primaryControlPtr = createSelectionControl();
         addControl(primaryControlPtr, PrimaryPlacement);
 
+        const std::string statusBar = strprintf(R"(<div align="right" padding="5px" bgcolor="190,190,190"><text margin-bottom="1sc" font="comicbd.ttf" height="1.5sc" bgcolor="black" padding-left="0.5px">%s</text></div>)", APP_VERSION);
+        statusBarPtr = std::make_shared<RLXMLControl>(statusBar);
+        addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
+
         recalcPositions();
         startEntranceEffects();
     }
@@ -64,6 +67,14 @@ public:
     {
         if (lobbyMode != LobbyMode::Selection) {
             netlink.stop();
+        }
+    }
+
+    void setPosition(r::Rectangle pos) override
+    {
+        RLPage::setPosition(pos);
+        if (lobbyMode == LobbyMode::Selection) {
+            replacePrimaryControl(createSelectionControl(), false);
         }
     }
 
@@ -111,6 +122,7 @@ public:
     }
 
 private:
+
     enum class LobbyMode {
         Selection,
         Server,
@@ -172,7 +184,13 @@ private:
 
     RLGridItemPtr createSelectionControl() const
     {
-        auto selectionGrid = std::make_shared<RLGridItem>(4, 1);
+        int gx = 4; int gy = 1;
+        if (rl_global_params.window_size.y > rl_global_params.window_size.x)
+        {
+            gx = 2;
+            gy = 2;
+        }
+        auto selectionGrid = std::make_shared<RLGridItem>( gx, gy);
         selectionGrid->setCellBordersVisible(false);
         selectionGrid->setBackgroundColor({239, 239, 255, 255});
         selectionGrid->addIconTextButton(
@@ -202,14 +220,15 @@ private:
         return selectionGrid;
     }
 
-    RLXMLControlPtr createServerLobbyControl() const
+    RLXMLControlPtr createServerLobbyControl()
     {
+        const std::string hostUserId = netlink.user_id();
+
         std::string xml = strprintf(
             R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
             escapeXml(S("WaitingForPlayers")).c_str()
         );
 
-        const std::string hostUserId = netlink.user_id();
         const std::vector<std::string> users = netlink.get_users();
         bool hasClient = false;
         for (const std::string& user : users) {
@@ -218,20 +237,21 @@ private:
             }
             hasClient = true;
             xml += strprintf(
-                R"(<text height="4sc">%s</text><br height="2sc"/>)",
+                R"(<text icon="planck.png" bgcolor="255,255,255" margin-top="1sc" margin-right="2sc" padding="1sc" height="4sc">%s</text>)",
                 escapeXml(user).c_str()
             );
         }
 
         if (hasClient) {
             xml += strprintf(
-                R"(<button margin-top="3sc" margin-right="2sc" icon="PlayServer.png" cmd="%i" height="4sc"></button>)",
-                CMD_START_MULTIPLAYER
+                R"(<br/><button padding="1.5sc" margin-top="3sc" margin-right="2sc" icon="PlayServer.png" cmd="%i" height="10sc">%s</button>)",
+                CMD_START_MULTIPLAYER,
+                escapeXml(S("Start")).c_str()
             );
         }
 
         xml += strprintf(
-            R"(<button margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -247,14 +267,15 @@ private:
 
         for (std::size_t index = 0; index < discoveredGames.size(); ++index) {
             xml += strprintf(
-                R"(<text height="5sc">%s</text><button align="right" icon="PlayClient.png" cmd="%i" height="5sc"></button><br height="2sc"/>)",
+                R"(<text padding="2sc" margin-right="2sc" margin-top="1sc" icon="planck.png" align="center" height="4sc" bgcolor="255,255,255">%s</text><button padding="0.5sc" align="center" icon="PlayClient.png" cmd="%i" height="6sc">%s</button><br height="2sc"/>)",
                 escapeXml(discoveredGames[index].userName).c_str(),
-                ConnectGameCommandBase + static_cast<int>(index)
+                ConnectGameCommandBase + static_cast<int>(index),
+                escapeXml(S("Start")).c_str()
             );
         }
 
         xml += strprintf(
-            R"(<button margin-top="3sc"font="comicbd.ttf" cmd="%i" height="5sc">%s</button></div>)",
+            R"(<button padding="2sc" margin-top="3sc"font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -264,7 +285,7 @@ private:
     void showNicknameMessageBox(CmdID command)
     {
         const std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="1sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px" border="black,2"></input><br height="3sc"/><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
             escapeXml(S("EnterNickname")).c_str(),
             escapeXml(syssettings.getStr("user_name")).c_str(),
             command,
@@ -329,6 +350,22 @@ private:
         lobbyMode = LobbyMode::Server;
         lastNetworkError.clear();
         nextLobbyRefresh = std::chrono::steady_clock::now() + LobbyRefreshInterval;
+
+        const std::string hostUserId = netlink.user_id();
+
+        std::string gameTitleBanner = strprintf(
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+            escapeXml(S("Ga")).c_str()
+        );
+        gameTitleBanner += strprintf(
+                R"(<text icon="planck_bw.png" bgcolor="255,255,255" margin-left="2sc" padding="1sc" height="4sc">%s</text></div>)",
+                escapeXml(hostUserId).c_str()
+            );
+        removePageControl(gameTitleBannerPtr, PL_TOP);
+        gameTitleBannerPtr = std::make_shared<RLXMLControl>(gameTitleBanner);
+        addControl(gameTitleBannerPtr, RLPlacement::PL_TOP);
+        //replacePrimaryControl(gameTitleBannerPtr, true, RLPlacement::PL_TOP);
+
         replacePrimaryControl(createServerLobbyControl(), true);
     }
 
@@ -435,13 +472,13 @@ private:
         );
     }
 
-    void replacePrimaryControl(const RLBaseControlPtr& control, bool animate)
+    void replacePrimaryControl(const RLBaseControlPtr& control, bool animate, int placement = PrimaryPlacement )
     {
         if (primaryControlPtr) {
-            removePageControl(primaryControlPtr, PrimaryPlacement);
+            removePageControl(primaryControlPtr, placement);
         }
         primaryControlPtr = control;
-        addControl(primaryControlPtr, PrimaryPlacement);
+        addControl(primaryControlPtr, placement);
         recalcPositions();
 
         if (animate) {
@@ -486,6 +523,8 @@ private:
     RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr nicknameMessageBoxPtr;
+    RLXMLControlPtr statusBarPtr;
+
     GameCommandHandler handleGameCommand;
     std::function<void()> onHome;
     LobbyMode lobbyMode = LobbyMode::Selection;

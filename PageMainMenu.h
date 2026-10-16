@@ -28,10 +28,9 @@ public:
         }
 
         const std::string titleBanner = strprintf(
-            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
-            APP_ICON,
-            APP_NAME,
-            APP_VERSION
+            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="30sc"/><br/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            "MaestroMath.png",
+            APP_NAME
         );
         titleBannerPtr = std::make_shared<RLXMLControl>(titleBanner);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
@@ -59,7 +58,7 @@ public:
         );
         addControl(menuGridPtr, RLPlacement::PL_HMIDDLE | RLPlacement::PL_VMIDDLE);
 
-        const std::string statusBar = R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)";
+        const std::string statusBar = strprintf(R"(<div align="right" padding="5px" bgcolor="190,190,190"><text margin-bottom="1sc" font="comicbd.ttf" height="1.5sc" bgcolor="black" padding-left="0.5px">%s</text></div>)", APP_VERSION);
         statusBarPtr = std::make_shared<RLXMLControl>(statusBar);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
 
@@ -126,8 +125,8 @@ private:
         RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
             button->getFlipAnglePtr(),
             button->getFlipActivePtr(),
-            1500,
-            30.0f
+            500,
+            10.0f
         );
         effectsmanager.add(
             effectId,

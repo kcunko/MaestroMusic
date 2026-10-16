@@ -499,8 +499,8 @@ protected:
     void buildVariantControls()
     {
         const std::string& tbs = strprintf(
-            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s %s</text></div>)",
-            APP_ICON, APP_NAME, APP_VERSION
+            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            APP_ICON, APP_NAME
             );
         titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
@@ -632,7 +632,7 @@ protected:
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
-        const std::string& mbs5 = strprintf(R"(<div align="center" padding="15px" bgcolor="190,190,190"></div>)");
+        const std::string mbs5 = strprintf(R"(<div align="right" padding="5px" bgcolor="190,190,190"><text margin-bottom="1sc" font="comicbd.ttf" height="1.5sc" bgcolor="black" padding-left="5px">%s</text></div>)", APP_VERSION);
         statusBarPtr = std::make_shared<RLXMLControl>(mbs5);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
 
