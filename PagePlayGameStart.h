@@ -285,7 +285,7 @@ private:
     void showNicknameMessageBox(CmdID command)
     {
         const std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
             escapeXml(S("EnterNickname")).c_str(),
             escapeXml(syssettings.getStr("user_name")).c_str(),
             command,
