@@ -45,12 +45,7 @@ public:
         titleBannerPtr = std::make_shared<RLXMLControl>(titleBanner);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
-        const std::string gameTitleBanner = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text></div>)",
-            escapeXml(S("Game")).c_str()
-        );
-        gameTitleBannerPtr = std::make_shared<RLXMLControl>(gameTitleBanner);
-        addControl(gameTitleBannerPtr, RLPlacement::PL_TOP);
+        addReplaceTitleBar();
 
         primaryControlPtr = createSelectionControl();
         addControl(primaryControlPtr, PrimaryPlacement);
@@ -261,7 +256,7 @@ private:
     RLXMLControlPtr createClientLobbyControl() const
     {
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="5sc">%s</text><br height="2sc"/>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
             escapeXml(S("SearchingForGame")).c_str()
         );
 
@@ -353,18 +348,7 @@ private:
 
         const std::string hostUserId = netlink.user_id();
 
-        std::string gameTitleBanner = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
-            escapeXml(S("Game")).c_str()
-        );
-        gameTitleBanner += strprintf(
-                R"(<text icon="planck_bw.png" bgcolor="255,255,255" margin-left="2sc" padding="1sc" height="4sc">%s</text></div>)",
-                escapeXml(hostUserId).c_str()
-            );
-        removePageControl(gameTitleBannerPtr, PL_TOP);
-        gameTitleBannerPtr = std::make_shared<RLXMLControl>(gameTitleBanner);
-        addControl(gameTitleBannerPtr, RLPlacement::PL_TOP);
-        //replacePrimaryControl(gameTitleBannerPtr, true, RLPlacement::PL_TOP);
+        addReplaceTitleBar(hostUserId);
 
         replacePrimaryControl(createServerLobbyControl(), true);
     }
@@ -447,6 +431,26 @@ private:
         handleGameCommand(CMD_START_MULTIPLAYER);
     }
 
+    void addReplaceTitleBar(const std::string& hostUserId = "") {
+        std::string gameTitleBanner = strprintf(
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+            escapeXml(S("Game")).c_str()
+        );
+        if (!hostUserId.empty()) {
+            gameTitleBanner += strprintf(
+                    R"(<text icon="planck_bw.png" bgcolor="255,255,255" margin-left="2sc" padding="1sc" height="4sc">%s</text></div>)",
+                    escapeXml(hostUserId).c_str()
+                );
+        } else {
+            gameTitleBanner += "</div>";
+        }
+        if (gameTitleBannerPtr) {
+            removePageControl(gameTitleBannerPtr, PL_TOP);
+        }
+        gameTitleBannerPtr = std::make_shared<RLXMLControl>(gameTitleBanner);
+        addControl(gameTitleBannerPtr, RLPlacement::PL_TOP);
+    }
+
     void cancelLobby()
     {
         netlink.stop();
@@ -454,6 +458,7 @@ private:
         clientConnected = false;
         discoveredGames.clear();
         lastNetworkError.clear();
+        addReplaceTitleBar();
         replacePrimaryControl(createSelectionControl(), true);
     }
 
