@@ -225,9 +225,10 @@ private:
     {
         std::string xml;
         const auto addUser = [&xml](const std::string& user) {
+            std::string uname = user.substr(0, user.rfind('_'));
             xml += strprintf(
                 R"(<text icon="planck.png" bgcolor="255,255,255" margin-top="0.5sc" margin-right="1sc" padding="1sc" height="4sc">%s</text>)",
-                escapeXml(user).c_str());
+                escapeXml(uname).c_str());
         };
         if (connectionOptions.empty()) {
             for (const auto& user : users) addUser(user);

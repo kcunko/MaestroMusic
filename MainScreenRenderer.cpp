@@ -5,7 +5,7 @@
 #include "MainScreenRenderer.h"
 #include "PageMainMenu.h"
 #include "PagePlayGameStart.h"
-#include "PagePracticeFormulas.h"
+#include "PageRunFormula.h"
 
 void MainScreenRenderer::initializePages() {
     replacePages();
@@ -25,7 +25,7 @@ void MainScreenRenderer::initializePages() {
 void MainScreenRenderer::initializePracticePages() {
     replacePages();
 
-    auto pPtr = std::make_shared<PagePracticeFormulas>(
+    auto pPtr = std::make_shared<PageRunFormula>(
         "M01",
         r::Rectangle{0, 0, float(screenW), float(screenH)},
         [this]() {
@@ -35,7 +35,7 @@ void MainScreenRenderer::initializePracticePages() {
     pPtr->init();
     addPage(pPtr);
 
-    pPtr = std::make_shared<PagePracticeFormulas>(
+    pPtr = std::make_shared<PageRunFormula>(
         "M02",
         r::Rectangle{0, 0, float(screenW), float(screenH)},
         [this]() {
@@ -45,7 +45,7 @@ void MainScreenRenderer::initializePracticePages() {
     pPtr->init();
     addPage(pPtr);
 
-    pPtr = std::make_shared<PagePracticeFormulas>(
+    pPtr = std::make_shared<PageRunFormula>(
         "M03",
         r::Rectangle{0, 0, float(screenW), float(screenH)},
         [this]() {

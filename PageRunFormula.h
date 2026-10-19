@@ -31,6 +31,15 @@
 
 #include "commands.h"
 
+typedef struct MathTask {
+    std::string formula;
+    std::string formula_variant;
+    int level;
+    int n1;
+    int n2;
+    int res;
+} MathTask;
+
 class helper_factors {
 public:
     helper_factors(int b, const std::string& s) {
@@ -43,10 +52,10 @@ public:
     std::string factorstr;
 };
 
-class PagePracticeFormulas : public RLPage {
+class PageRunFormula : public RLPage {
 public:
 
-    PagePracticeFormulas(
+    PageRunFormula(
         const std::string& formula,
         r::Rectangle position,
         std::function<void()> onHome
