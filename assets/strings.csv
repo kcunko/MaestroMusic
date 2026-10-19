@@ -5,7 +5,7 @@ Level;Level:Easy|Level:Medium|Level:Hard|Level:Expert;Težina:Lako|Težina:Sredn
 Step;Step;Korak
 Practice;Practice;Vježba
 Game;Play game;Igra
-MainMenuTitle;;Učite uz igru matematičke formule za brzo računanje na pamet proizašle iz starih Vedskih spisa.
+MainMenuCaption;;Učite uz igru matematičke formule za brzo računanje na pamet proizašle iz starih Vedskih spisa.
 Solo;Solo Game;Solo igra
 PlayServer;Open new multiplayer game;Otvori igru za više igrača
 PlayClient;Connect to game on local network;Priključi se igri na lokalnoj mreži

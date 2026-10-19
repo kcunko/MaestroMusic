@@ -37,7 +37,7 @@ public:
 
         const std::string messageTitleBanner = strprintf(
             R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text></div>)",
-            S("MainMenuTitle").c_str()
+            S("MainMenuCaption").c_str()
         );
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(messageTitleBanner);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);

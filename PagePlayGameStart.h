@@ -378,7 +378,8 @@ private:
             std::vector<std::string> tlist;
             stringmanager.getIdsContainingToken("Title", tlist);
             for (auto & token : tlist) {
-                xml += strprintf(R"(<br/><checkbox font="comicbd.ttf" name="%s" height="2sc" padding="0.5sc" value="true">%s</checkbox>, <input name="%sCount" value="1" height="2sc" bgcolor="255,255,255" padding="0.5sc"></input><text value="1" height="2sc" padding="0.5sc">%s</text>)", token.c_str(), S(token).c_str(), token.c_str(), S("Tasks").c_str());
+                std::string name = token.substr(0, 5);
+                xml += strprintf(R"(<br/><checkbox font="comicbd.ttf" name="%s" height="2sc" padding="0.5sc" value="true">%s,</checkbox><input name="%sCount" value="1" height="2sc" bgcolor="255,255,255" padding="0.5sc"></input><text value="1" height="2sc" padding="0.5sc">%s</text>)", token.c_str(), S(token).c_str(), name.c_str(), S("Tasks").c_str());
             }
         }
 
@@ -400,7 +401,7 @@ private:
         playParamsDialogPtr = addXMLMessageBox(
             xml,
             position.width * 0.1f,
-            position.height * 0.2f,
+            position.height * 0.05f,
             position.width * 0.8f
         );
         playParamsDialogPtr->setCommandValidator(
@@ -420,8 +421,21 @@ private:
 
         const std::string userName = trim(playParamsDialogPtr->getInputValue("name"));
 
+        // level
         int level = std::atoi(playParamsDialogPtr->getInputValue("level").c_str());
         netlink.set_local_option("level", level);
+
+        // functions
+        std::vector<std::string> tlist;
+        stringmanager.getIdsContainingToken("Title", tlist);
+        for (auto & token : tlist) {
+            std::string name = token.substr(0, 5);
+            int count = 0;
+            if (playParamsDialogPtr->getInputValue(token.c_str()) == "true") {
+                count = std::atoi(playParamsDialogPtr->getInputValue(name + "Count").c_str());
+            }
+            netlink.set_local_option(name.c_str(), count);
+        }
 
         removePageControl(playParamsDialogPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
         playParamsDialogPtr.reset();
