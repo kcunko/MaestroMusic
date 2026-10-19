@@ -88,7 +88,7 @@ public:
             processTeamCountMessageBox();
             return nullptr;
         }
-        if (nicknameMessageBoxPtr) {
+        if (playParamsDialogPtr) {
             processNicknameMessageBox();
             return nullptr;
         }
@@ -106,10 +106,11 @@ public:
         if (lobbyMode == LobbyMode::Selection) {
             if (command->id == CMD_HOME) {
                 onHome();
-            } else if (command->id == CMD_START_SOLO ||
-                command->id == CMD_START_SERVER ||
+            } else if (command->id == CMD_START_SOLO) {
+                showPlayParamsDialog(static_cast<CmdID>(command->id));
+            } else if (command->id == CMD_START_SERVER ||
                 command->id == CMD_START_CLIENT) {
-                showNicknameMessageBox(static_cast<CmdID>(command->id));
+                showPlayParamsDialog(static_cast<CmdID>(command->id));
             }
             return nullptr;
         }
@@ -355,24 +356,30 @@ private:
         return std::make_shared<RLXMLControl>(xml);
     }
 
-    void showNicknameMessageBox(CmdID command)
+    void showPlayParamsDialog(CmdID command)
     {
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
+            R"(<div vscrollbar="true" align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
             escapeXml(S("EnterNickname")).c_str(),
             escapeXml(syssettings.getStr("user_name")).c_str()
         );
 
-        if (command == CMD_START_SERVER) {
+        if ((command == CMD_START_SERVER) || (command == CMD_START_SOLO)) {
             std::vector<std::string> levelNames;
             boost::split(levelNames, S("Level"), boost::is_any_of("|"));
-            xml += R"(<br height="3sc"/><select name="level" value="0" height="2.5sc" margin-top="2sc" padding="0.5sc">)";
+            xml += R"(<br height="3sc"/><select name="level" value="0" height="2.5sc" margin-top="2sc" margin-bottom="1sc" padding="0.5sc">)";
             int pos = 0;
             for (auto & name : levelNames) {
                 xml += strprintf(R"(<option value="%i">%s</option>)", pos, escapeXml(name).c_str());
                 pos ++;
             }
-            xml += "</select>";
+            xml += "</select><br/>";
+
+            std::vector<std::string> tlist;
+            stringmanager.getIdsContainingToken("Title", tlist);
+            for (auto & token : tlist) {
+                xml += strprintf(R"(<br/><checkbox font="comicbd.ttf" name="%s" height="2sc" padding="0.5sc" value="true">%s</checkbox>, <input name="%sCount" value="1" height="2sc" bgcolor="255,255,255" padding="0.5sc"></input><text value="1" height="2sc" padding="0.5sc">%s</text>)", token.c_str(), S(token).c_str(), token.c_str(), S("Tasks").c_str());
+            }
         }
 
         xml += strprintf(
@@ -390,13 +397,13 @@ private:
                 CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
         }
 
-        nicknameMessageBoxPtr = addXMLMessageBox(
+        playParamsDialogPtr = addXMLMessageBox(
             xml,
             position.width * 0.1f,
             position.height * 0.2f,
             position.width * 0.8f
         );
-        nicknameMessageBoxPtr->setCommandValidator(
+        playParamsDialogPtr->setCommandValidator(
             [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
                 return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
                        !trim(messageBox.getInputValue("name")).empty();
@@ -406,18 +413,18 @@ private:
 
     void processNicknameMessageBox()
     {
-        const CMDPtr command = nicknameMessageBoxPtr->processCommands();
+        const CMDPtr command = playParamsDialogPtr->processCommands();
         if (!command) {
             return;
         }
 
-        const std::string userName = trim(nicknameMessageBoxPtr->getInputValue("name"));
+        const std::string userName = trim(playParamsDialogPtr->getInputValue("name"));
 
-        int level = std::atoi(nicknameMessageBoxPtr->getInputValue("level").c_str());
+        int level = std::atoi(playParamsDialogPtr->getInputValue("level").c_str());
         netlink.set_local_option("level", level);
 
-        removePageControl(nicknameMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
-        nicknameMessageBoxPtr.reset();
+        removePageControl(playParamsDialogPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
+        playParamsDialogPtr.reset();
         recalcPositions();
 
         if (command->id == CMD_CANCEL_GAME_START) {
@@ -732,7 +739,7 @@ private:
     RLXMLControlPtr titleBannerShortPtr;
     RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
-    RLXMLMessageBoxPtr nicknameMessageBoxPtr;
+    RLXMLMessageBoxPtr playParamsDialogPtr;
     RLXMLMessageBoxPtr teamCountMessageBoxPtr;
     RLXMLControlPtr statusBarPtr;
 
