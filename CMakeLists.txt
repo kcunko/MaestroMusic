@@ -129,4 +129,5 @@ if(BUILD_TESTING)
             iphlpapi
     )
     add_test(NAME NetLinkIntegrationTests COMMAND NetLinkIntegrationTests)
+    include(template/tests/ScrollbarTests.cmake)
 endif()

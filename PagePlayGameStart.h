@@ -39,7 +39,7 @@ public:
 
 
         const std::string titleBannerShort = strprintf(
-            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="9sc"/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="9sc"/><text margin-bottom="1sc" font="comicbd.ttf" height="9sc" bgcolor="black" padding-left="15px">%s</text></div>)",
             "MaestroMathNarrow.png",
             APP_NAME
         );
@@ -286,7 +286,7 @@ private:
     RLXMLControlPtr createServerLobbyControl() const
     {
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="3sc">%s</text><br height="2sc"/>)",
+            R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="3sc">%s</text><br height="2sc"/>)",
             escapeXml(S("WaitingForPlayers")).c_str()
         );
 
@@ -312,7 +312,7 @@ private:
     RLXMLControlPtr createClientLobbyControl() const
     {
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
+            R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
             escapeXml(S("SearchingForGame")).c_str()
         );
 
@@ -341,7 +341,7 @@ private:
                              escapeXml(S("ConnectingTo")).c_str(), escapeXml(connectedGameName).c_str(),
                              escapeXml(S("ChooseTeam")).c_str());
             for (std::size_t i = 0; i < connectionOptions.size(); ++i) {
-                xml += strprintf(R"(<button bgimage="planck_bw.png" font="comicbd.ttf" height="8sc" padding="2sc" margin="1sc" cmd="%i">%s</button>)",
+                xml += strprintf(R"(<button bgimage="planck.png" font="comicbd.ttf" height="8sc" padding="2sc" margin="1sc" cmd="%i">%s</button>)",
                                  ConnectionOptionCommandBase + static_cast<int>(i), escapeXml(connectionOptions[i]).c_str());
             }
         } else {
@@ -349,7 +349,7 @@ private:
                              escapeXml(S("WaitingForGameStart")).c_str());
             xml += usersXml(users);
         }
-        xml += strprintf(R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+        xml += strprintf(R"(<br/><button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
                          CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
         return std::make_shared<RLXMLControl>(xml);
     }
@@ -660,10 +660,12 @@ private:
 
     void replacePrimaryControl(const RLBaseControlPtr& control, bool animate, int placement = PrimaryPlacement )
     {
+        auto scrollPos = primaryControlPtr->getScrollPos();
         if (primaryControlPtr) {
             removePageControl(primaryControlPtr, placement);
         }
         primaryControlPtr = control;
+        control->setScrollPos(scrollPos);
         addControl(primaryControlPtr, placement);
         recalcPositions();
 
