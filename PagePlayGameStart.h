@@ -357,9 +357,25 @@ private:
     void showNicknameMessageBox(CmdID command)
     {
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
             escapeXml(S("EnterNickname")).c_str(),
-            escapeXml(syssettings.getStr("user_name")).c_str(),
+            escapeXml(syssettings.getStr("user_name")).c_str()
+        );
+
+        if (command == CMD_START_SERVER) {
+            std::vector<std::string> levelNames;
+            boost::split(levelNames, S("Level"), boost::is_any_of("|"));
+            xml += R"(<br height="3sc"/><select name="level" value="0" height="4sc" margin-top="2sc" padding="0.5sc">)";
+            int pos = 0;
+            for (auto & name : levelNames) {
+                xml += strprintf(R"(<option value="%i">%s</option>)", pos, escapeXml(name).c_str());
+                pos ++;
+            }
+            xml += "</select>";
+        }
+
+        xml += strprintf(
+            R"(<br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
             command,
             escapeXml(S(command == CMD_START_SERVER ? "IndividualPlay" : "OK")).c_str(),
             CMD_CANCEL_GAME_START,
