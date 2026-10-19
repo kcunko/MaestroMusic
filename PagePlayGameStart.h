@@ -365,7 +365,7 @@ private:
         if (command == CMD_START_SERVER) {
             std::vector<std::string> levelNames;
             boost::split(levelNames, S("Level"), boost::is_any_of("|"));
-            xml += R"(<br height="3sc"/><select name="level" value="0" height="4sc" margin-top="2sc" padding="0.5sc">)";
+            xml += R"(<br height="3sc"/><select name="level" value="0" height="2.5sc" margin-top="2sc" padding="0.5sc">)";
             int pos = 0;
             for (auto & name : levelNames) {
                 xml += strprintf(R"(<option value="%i">%s</option>)", pos, escapeXml(name).c_str());
@@ -375,7 +375,7 @@ private:
         }
 
         xml += strprintf(
-            R"(<br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            R"(<br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
             command,
             escapeXml(S(command == CMD_START_SERVER ? "IndividualPlay" : "OK")).c_str(),
             CMD_CANCEL_GAME_START,
@@ -385,7 +385,7 @@ private:
         if (command == CMD_START_SERVER) {
             const auto cancelPosition = xml.rfind("<button");
             xml.insert(cancelPosition, strprintf(
-                R"(<button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button>)",
+                R"(<button font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
         }
 
@@ -411,6 +411,10 @@ private:
         }
 
         const std::string userName = trim(nicknameMessageBoxPtr->getInputValue("name"));
+
+        int level = std::atoi(nicknameMessageBoxPtr->getInputValue("level").c_str());
+        netlink.set_local_option("level", level);
+
         removePageControl(nicknameMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
         nicknameMessageBoxPtr.reset();
         recalcPositions();
