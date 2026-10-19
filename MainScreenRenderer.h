@@ -22,7 +22,7 @@ protected:
 private:
     void handleGameCommand(CmdID command);
     void startSoloGame();
-    void startMultiplayerGame();
+    void startMultiplayerGame(bool bTeams = false);
     void requestMainMenu();
     void replacePages();
 

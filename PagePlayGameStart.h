@@ -37,6 +37,14 @@ public:
             throw std::invalid_argument("Game command and home callbacks must be provided.");
         }
 
+
+        const std::string titleBannerShort = strprintf(
+            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="9sc"/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            "MaestroMathNarrow.png",
+            APP_NAME
+        );
+        titleBannerShortPtr = std::make_shared<RLXMLControl>(titleBannerShort);
+
         const std::string titleBanner = strprintf(
             R"(<div align="center" bgcolor="skyblue"><img name="%s" height="30sc"/><br/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
             "MaestroMath.png",
@@ -60,7 +68,8 @@ public:
 
     ~PagePlayGameStart()
     {
-        if (lobbyMode != LobbyMode::Selection) {
+        if (lobbyMode != LobbyMode::Selection && !gameHandedOff) {
+            netlink.disconnect();
             netlink.stop();
         }
     }
@@ -75,12 +84,14 @@ public:
 
     CMDPtr processCommands() override
     {
+        if (teamCountMessageBoxPtr) {
+            processTeamCountMessageBox();
+            return nullptr;
+        }
         if (nicknameMessageBoxPtr) {
             processNicknameMessageBox();
             return nullptr;
         }
-
-        refreshLobbyIfDue();
 
         if (!primaryControlPtr) {
             return nullptr;
@@ -88,6 +99,7 @@ public:
 
         const CMDPtr command = primaryControlPtr->processCommands();
         if (!command) {
+            refreshLobbyIfDue();
             return nullptr;
         }
 
@@ -104,13 +116,28 @@ public:
 
         if (command->id == CMD_CANCEL_GAME_START) {
             cancelLobby();
-        } else if (lobbyMode == LobbyMode::Server &&
-                   command->id == CMD_START_MULTIPLAYER) {
-            handleGameCommand(CMD_START_MULTIPLAYER);
-        } else if (lobbyMode == LobbyMode::Client &&
+        } else if (lobbyMode == LobbyMode::Server && !gameHandedOff &&
+                   (command->id == CMD_START_MULTIPLAYER || command->id == CMD_START_MULTIPLAYER_TEAMS)) {
+            if (netlink.start_game()) {
+                handOffGame();
+            } else {
+                showNetlinkError();
+            }
+        } else if (lobbyMode == LobbyMode::ClientSearching &&
                    command->id >= ConnectGameCommandBase &&
                    command->id < ConnectGameCommandBase + static_cast<int>(discoveredGames.size())) {
-            connectToGame(discoveredGames[command->id - ConnectGameCommandBase].uri);
+            const auto game = discoveredGames[command->id - ConnectGameCommandBase];
+            connectToGame(game);
+        } else if (lobbyMode == LobbyMode::ClientChoosing &&
+                   command->id >= ConnectionOptionCommandBase &&
+                   command->id < ConnectionOptionCommandBase + static_cast<int>(connectionOptions.size())) {
+            if (netlink.select_connection_option(connectionOptions[command->id - ConnectionOptionCommandBase])) {
+                lobbyMode = LobbyMode::ClientWaiting;
+                nextLobbyRefresh = std::chrono::steady_clock::now();
+                refreshLobbyIfDue();
+            } else {
+                showNetlinkError();
+            }
         }
 
         return nullptr;
@@ -121,7 +148,9 @@ private:
     enum class LobbyMode {
         Selection,
         Server,
-        Client
+        ClientSearching,
+        ClientChoosing,
+        ClientWaiting
     };
 
     struct DiscoveredGame {
@@ -131,6 +160,7 @@ private:
 
     static constexpr int PrimaryPlacement = RLPlacement::PL_HMIDDLE | RLPlacement::PL_VMIDDLE;
     static constexpr int ConnectGameCommandBase = 1000;
+    static constexpr int ConnectionOptionCommandBase = 2000;
     static constexpr std::chrono::seconds LobbyRefreshInterval{1};
 
     static std::string trim(std::string value)
@@ -177,6 +207,44 @@ private:
         return escaped;
     }
 
+    static int validatedTeamCount(const std::string& value)
+    {
+        const std::string count = trim(value);
+        if (count.empty() || !std::all_of(count.begin(), count.end(), [](unsigned char c) {
+            return c >= '0' && c <= '9';
+        })) return 0;
+        int result = 0;
+        for (const char digit : count) {
+            result = result * 10 + digit - '0';
+            if (result > 5) return 0;
+        }
+        return result >= 1 ? result : 0;
+    }
+
+    std::string usersXml(const std::vector<std::string>& users) const
+    {
+        std::string xml;
+        const auto addUser = [&xml](const std::string& user) {
+            xml += strprintf(
+                R"(<text icon="planck.png" bgcolor="255,255,255" margin-top="0.5sc" margin-right="1sc" padding="1sc" height="4sc">%s</text>)",
+                escapeXml(user).c_str());
+        };
+        if (connectionOptions.empty()) {
+            for (const auto& user : users) addUser(user);
+        } else {
+            for (const auto& option : connectionOptions) {
+                xml += strprintf(R"(<br/><text icon="planck_bw.png" margin-top="0.5sc" margin-right="1sc" height="4sc" padding="1sc">%s:</text>)",
+                                 escapeXml(option).c_str());
+                const std::string prefix = option + "/";
+                for (const auto& user : users) {
+                    if (user.compare(0, prefix.size(), prefix) == 0) addUser(user.substr(prefix.size()));
+                }
+            }
+        }
+        xml += "<br/><br/>";
+        return xml;
+    }
+
     RLGridItemPtr createSelectionControl() const
     {
         int gx = 4; int gy = 1;
@@ -215,38 +283,26 @@ private:
         return selectionGrid;
     }
 
-    RLXMLControlPtr createServerLobbyControl()
+    RLXMLControlPtr createServerLobbyControl() const
     {
-        const std::string hostUserId = netlink.user_id();
-
         std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="3sc">%s</text><br height="2sc"/>)",
             escapeXml(S("WaitingForPlayers")).c_str()
         );
 
         const std::vector<std::string> users = netlink.get_users();
-        bool hasClient = false;
-        for (const std::string& user : users) {
-            if (user == hostUserId) {
-                continue;
-            }
-            hasClient = true;
-            xml += strprintf(
-                R"(<text icon="planck.png" bgcolor="255,255,255" margin-top="1sc" margin-right="2sc" padding="1sc" height="4sc">%s</text>)",
-                escapeXml(user).c_str()
-            );
-        }
+        xml += usersXml(users);
 
-        if (hasClient) {
+        if (users.size() > 1) {
             xml += strprintf(
-                R"(<br/><button padding="1.5sc" margin-top="3sc" margin-right="2sc" icon="PlayServer.png" cmd="%i" height="10sc">%s</button>)",
-                CMD_START_MULTIPLAYER,
+                R"(<button padding="1.5sc" margin-top="3sc" margin-right="2sc" icon="PlayServer.png" cmd="%i" height="10sc">%s</button>)",
+                connectionOptions.empty() ? CMD_START_MULTIPLAYER : CMD_START_MULTIPLAYER_TEAMS,
                 escapeXml(S("Start")).c_str()
             );
         }
 
         xml += strprintf(
-            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -277,17 +333,45 @@ private:
         return std::make_shared<RLXMLControl>(xml);
     }
 
+    RLXMLControlPtr createConnectedLobbyControl(const std::vector<std::string>& users = {}) const
+    {
+        std::string xml = R"(<div align="center" padding="20px" bgcolor="239,239,255">)";
+        if (lobbyMode == LobbyMode::ClientChoosing) {
+            xml += strprintf(R"(<text font="comicbd.ttf" height="4sc">%s %s</text><br height="2sc"/><text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
+                             escapeXml(S("ConnectingTo")).c_str(), escapeXml(connectedGameName).c_str(),
+                             escapeXml(S("ChooseTeam")).c_str());
+            for (std::size_t i = 0; i < connectionOptions.size(); ++i) {
+                xml += strprintf(R"(<button bgimage="planck_bw.png" font="comicbd.ttf" height="8sc" padding="2sc" margin="1sc" cmd="%i">%s</button>)",
+                                 ConnectionOptionCommandBase + static_cast<int>(i), escapeXml(connectionOptions[i]).c_str());
+            }
+        } else {
+            xml += strprintf(R"(<text font="comicbd.ttf" height="4sc">%s</text><br height="2sc"/>)",
+                             escapeXml(S("WaitingForGameStart")).c_str());
+            xml += usersXml(users);
+        }
+        xml += strprintf(R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+                         CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
+        return std::make_shared<RLXMLControl>(xml);
+    }
+
     void showNicknameMessageBox(CmdID command)
     {
-        const std::string xml = strprintf(
+        std::string xml = strprintf(
             R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
             escapeXml(S("EnterNickname")).c_str(),
             escapeXml(syssettings.getStr("user_name")).c_str(),
             command,
-            escapeXml(S("OK")).c_str(),
+            escapeXml(S(command == CMD_START_SERVER ? "IndividualPlay" : "OK")).c_str(),
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
+
+        if (command == CMD_START_SERVER) {
+            const auto cancelPosition = xml.rfind("<button");
+            xml.insert(cancelPosition, strprintf(
+                R"(<button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button>)",
+                CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
+        }
 
         nicknameMessageBoxPtr = addXMLMessageBox(
             xml,
@@ -297,7 +381,7 @@ private:
         );
         nicknameMessageBoxPtr->setCommandValidator(
             [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
-                return selectedCommand->id != command ||
+                return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
                        !trim(messageBox.getInputValue("name")).empty();
             }
         );
@@ -325,7 +409,12 @@ private:
                 handleGameCommand(CMD_START_SOLO);
                 break;
             case CMD_START_SERVER:
+                connectionOptions.clear();
                 startServerLobby(userName);
+                break;
+            case CMD_START_TEAM_SERVER:
+                pendingServerName = userName;
+                showTeamCountMessageBox();
                 break;
             case CMD_START_CLIENT:
                 startClientLobby(userName);
@@ -335,14 +424,55 @@ private:
         }
     }
 
+    void showTeamCountMessageBox()
+    {
+        const std::string xml = strprintf(
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="teamcount" value="2" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            escapeXml(S("EnterTeamCount")).c_str(), CMD_CONFIRM_TEAM_COUNT,
+            escapeXml(S("TeamPlay")).c_str(), CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
+        teamCountMessageBoxPtr = addXMLMessageBox(xml, position.width * 0.1f, position.height * 0.2f, position.width * 0.8f);
+        teamCountMessageBoxPtr->setCommandValidator([](const CMDPtr& command, const RLXMLMessageBox& box) {
+            return command->id != CMD_CONFIRM_TEAM_COUNT || validatedTeamCount(box.getInputValue("teamcount")) != 0;
+        });
+    }
+
+    void processTeamCountMessageBox()
+    {
+        teamCountMessageBoxPtr->getXMLControl()->setButtonEnabled(
+            CMD_CONFIRM_TEAM_COUNT, validatedTeamCount(teamCountMessageBoxPtr->getInputValue("teamcount")) != 0);
+        const auto command = teamCountMessageBoxPtr->processCommands();
+        if (!command) return;
+        const int teamCount = validatedTeamCount(teamCountMessageBoxPtr->getInputValue("teamcount"));
+        removePageControl(teamCountMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
+        teamCountMessageBoxPtr.reset();
+        recalcPositions();
+        if (command->id == CMD_CANCEL_GAME_START) {
+            pendingServerName.clear();
+            return;
+        }
+        connectionOptions.clear();
+        for (int i = 0; i < teamCount; ++i) connectionOptions.push_back(S("Team") + std::string(1, char('A' + i)));
+        startServerLobby(pendingServerName);
+        pendingServerName.clear();
+    }
+
     void startServerLobby(const std::string& userName)
     {
-        if (!netlink.init(userName) || !netlink.start(DEFAUL_SERVER_PORT)) {
+        if (!netlink.init(userName) ||
+            !netlink.set_connection_options(connectionOptions, connectionOptions.empty() ? "" : connectionOptions.front()) ||
+            !netlink.start(DEFAUL_SERVER_PORT)) {
             showNetlinkError();
             return;
         }
 
+        if (controlExists(titleBannerPtr, PL_TOP)) {
+            removeControl(titleBannerPtr, PL_TOP);
+            addControl(titleBannerShortPtr, PL_TOP);
+            recalcPositions();
+        }
+
         lobbyMode = LobbyMode::Server;
+        gameHandedOff = false;
         lastNetworkError.clear();
         nextLobbyRefresh = std::chrono::steady_clock::now() + LobbyRefreshInterval;
 
@@ -360,8 +490,15 @@ private:
             return;
         }
 
-        lobbyMode = LobbyMode::Client;
-        clientConnected = false;
+        if (controlExists(titleBannerPtr, PL_TOP)) {
+            removeControl(titleBannerPtr, PL_TOP);
+            addControl(titleBannerShortPtr, PL_TOP);
+            recalcPositions();
+        }
+
+        lobbyMode = LobbyMode::ClientSearching;
+        gameHandedOff = false;
+        connectionOptions.clear();
         discoveredGames.clear();
         lastNetworkError.clear();
         nextLobbyRefresh = std::chrono::steady_clock::now() + LobbyRefreshInterval;
@@ -370,8 +507,20 @@ private:
 
     void refreshLobbyIfDue()
     {
-        if (lobbyMode == LobbyMode::Selection || clientConnected) {
+        if (lobbyMode == LobbyMode::Selection || gameHandedOff) {
             return;
+        }
+
+        if (lobbyMode == LobbyMode::ClientChoosing || lobbyMode == LobbyMode::ClientWaiting) {
+            if (!netlink.is_connected()) {
+                showNetlinkError();
+                cancelLobby();
+                return;
+            }
+            if (lobbyMode == LobbyMode::ClientWaiting && netlink.is_game_started()) {
+                handOffGame();
+                return;
+            }
         }
 
         const auto now = std::chrono::steady_clock::now();
@@ -382,6 +531,18 @@ private:
 
         if (lobbyMode == LobbyMode::Server) {
             replacePrimaryControl(createServerLobbyControl(), false);
+            return;
+        }
+
+        if (lobbyMode == LobbyMode::ClientChoosing) return;
+        if (lobbyMode == LobbyMode::ClientWaiting) {
+            const auto users = netlink.get_users();
+            if (!netlink.last_error().empty()) {
+                showNetlinkError();
+                cancelLobby();
+                return;
+            }
+            replacePrimaryControl(createConnectedLobbyControl(users), false);
             return;
         }
 
@@ -414,10 +575,10 @@ private:
         }
     }
 
-    void connectToGame(const std::string& uri)
+    void connectToGame(const DiscoveredGame& game)
     {
         netlink.stop();
-        if (!netlink.connect(uri)) {
+        if (!netlink.connect(game.uri)) {
             showNetlinkError();
             if (netlink.search(DEFAUL_SERVER_PORT)) {
                 lastNetworkError.clear();
@@ -427,11 +588,23 @@ private:
             return;
         }
 
-        clientConnected = true;
-        handleGameCommand(CMD_START_MULTIPLAYER);
+        connectedGameName = game.userName;
+        connectionOptions = netlink.get_connection_options();
+        lobbyMode = connectionOptions.empty() ? LobbyMode::ClientWaiting : LobbyMode::ClientChoosing;
+        addReplaceTitleBar(connectedGameName);
+        replacePrimaryControl(createConnectedLobbyControl(), true);
+        nextLobbyRefresh = std::chrono::steady_clock::now();
+    }
+
+    void handOffGame()
+    {
+        if (gameHandedOff) return;
+        gameHandedOff = true;
+        handleGameCommand(connectionOptions.empty() ? CMD_START_MULTIPLAYER : CMD_START_MULTIPLAYER_TEAMS);
     }
 
     void addReplaceTitleBar(const std::string& hostUserId = "") {
+
         std::string gameTitleBanner = strprintf(
             R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
             escapeXml(S("Game")).c_str()
@@ -453,9 +626,17 @@ private:
 
     void cancelLobby()
     {
+        if (controlExists(titleBannerShortPtr, PL_TOP)) {
+            removeControl(titleBannerShortPtr, PL_TOP);
+            addControl(titleBannerPtr, PL_TOP);
+            recalcPositions();
+        }
+        netlink.disconnect();
         netlink.stop();
         lobbyMode = LobbyMode::Selection;
-        clientConnected = false;
+        gameHandedOff = false;
+        connectionOptions.clear();
+        connectedGameName.clear();
         discoveredGames.clear();
         lastNetworkError.clear();
         addReplaceTitleBar();
@@ -525,9 +706,11 @@ private:
     }
 
     RLXMLControlPtr titleBannerPtr;
+    RLXMLControlPtr titleBannerShortPtr;
     RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr nicknameMessageBoxPtr;
+    RLXMLMessageBoxPtr teamCountMessageBoxPtr;
     RLXMLControlPtr statusBarPtr;
 
     GameCommandHandler handleGameCommand;
@@ -536,7 +719,10 @@ private:
     std::vector<DiscoveredGame> discoveredGames;
     std::chrono::steady_clock::time_point nextLobbyRefresh{};
     std::string lastNetworkError;
-    bool clientConnected = false;
+    bool gameHandedOff = false;
+    std::vector<std::string> connectionOptions;
+    std::string connectedGameName;
+    std::string pendingServerName;
 };
 
 typedef std::shared_ptr<PagePlayGameStart> PagePlayGameStartPtr;

@@ -83,6 +83,19 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/RLPage.cpp
 )
 
+
+#############################
+# remove console window
+set_target_properties(${CMAKE_PROJECT_NAME} PROPERTIES
+        WIN32_EXECUTABLE TRUE
+)
+if(MSVC)
+    target_link_options(${CMAKE_PROJECT_NAME} PRIVATE
+            /ENTRY:mainCRTStartup
+    )
+endif()
+#############################
+
 # Specifies libraries CMake should link to your target library. You
 # can link libraries from various origins, such as libraries defined in this
 # build script, prebuilt third-party libraries, or Android system libraries.

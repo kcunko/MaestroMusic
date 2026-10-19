@@ -15,6 +15,13 @@ OK;OK;U redu
 Cancel;Cancel;Odustani
 WaitingForPlayers;Waiting for other players...;Čekam ostale igrače...
 SearchingForGame;Searching for available games...;Tražim dostupne igre...
+IndividualPlay;Start game;Pokreni igru
+TeamPlay;Start team play;Pokreni timsku igru
+EnterTeamCount;Enter number of teams (1-5);Unesi broj timova (1-5)
+Team;Team;Tim
+ChooseTeam;Choose Team;Odaberi tim
+ConnectingTo;Connecting to;Spajam se na
+WaitingForGameStart;Waiting for game start...;Čekam pokretanje igre...
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.

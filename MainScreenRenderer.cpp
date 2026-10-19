@@ -76,7 +76,9 @@ void MainScreenRenderer::handleGameCommand(CmdID command)
     if (command == CMD_START_SOLO) {
         startSoloGame();
     } else if (command == CMD_START_MULTIPLAYER) {
-        startMultiplayerGame();
+        startMultiplayerGame(false);
+    } else if (command == CMD_START_MULTIPLAYER_TEAMS) {
+        startMultiplayerGame(true);
     }
 }
 
@@ -93,12 +95,12 @@ void MainScreenRenderer::startSoloGame()
     }
 }
 
-void MainScreenRenderer::startMultiplayerGame()
+void MainScreenRenderer::startMultiplayerGame(bool bTeams)
 {
     const RLPagePtr page = getCurrentPage();
     if (page) {
         page->addMessageBox(
-            "Starting multiplayer game!",
+            bTeams ? "Starting multiplayer team game!" : "Starting multiplayer game!",
             screenW * 0.1f,
             screenH * 0.15f,
             screenW * 0.8f
