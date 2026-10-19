@@ -37,7 +37,10 @@ typedef struct MathTask {
     int level;
     int n1;
     int n2;
-    int res;
+    int n1len;
+    int n2len;
+    int f1;
+    int f2;
 } MathTask;
 
 class helper_factors {
@@ -51,6 +54,66 @@ public:
     std::string basestr;
     std::string factorstr;
 };
+
+static void generate_random_math_task(int level, const std::string& formula_variant, MathTask &task)
+{
+    static std::mt19937 randomEngine(std::random_device{}());
+    static std::uniform_int_distribution<int> plusminus(0, 1);
+    static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+
+    if (formula_variant == "M0102") {
+        task.n1 = nonZeroDigit(randomEngine);
+        task.n2 = 10 - task.n1;
+        int s1 = task.n1*task.n2;
+        int z3 = nonZeroDigit(randomEngine);
+        task.n1 += 10*z3;
+        task.n2 += 10*z3;
+    } else if (formula_variant == "M0103") {
+        int maxo;
+        if (level == 0) maxo = 14;
+        else if (level == 1) maxo = 50;
+        else maxo = 99;
+        std::uniform_int_distribution<int> nonZero2Num(10, maxo);
+        task.n1 = nonZeroDigit(randomEngine);
+        task.n2 = 10 - task.n1;
+        int s1 = task.n1*task.n2;
+        int z3 = nonZero2Num(randomEngine);
+        task.n1 += 10*z3;
+        task.n2 += 10*z3;
+    }  else if (formula_variant.substr(0, 5) == "M0202") {
+        int maxo;
+        if (level == 0) maxo = 9;
+        else if (level == 1) maxo = 15;
+        else maxo = 25;
+        std::uniform_int_distribution<int> nonZeroDigit(1, maxo);
+        int f1, f2; f1 = 1; f2 = 1;
+        if (plusminus(randomEngine)>0) f1 = -1;
+        if (plusminus(randomEngine)>0) f2 = -1;
+        task.f1 = nonZeroDigit(randomEngine) * f1;
+        task.f2 = nonZeroDigit(randomEngine) * f2;
+    } else if (formula_variant.substr(0,3) == "M03") {
+        std::string fv = formula_variant.substr(3,2);
+        task.n1len = std::stoi(fv.substr(0,1));
+        task.n2len = std::stoi(fv.substr(1,1));
+
+        int m1 = pow(10,task.n1len);
+        int m2 = pow(10,task.n2len);
+        if (level == 0) {
+            m1 = m1 / 4;
+            m2 = m2 / 4;
+        }
+        else if (level == 1) {
+            m1 = m1 / 2;
+            m2 = m2 / 2;
+        }
+
+        std::uniform_int_distribution<int> randNum1(pow(10,task.n1len-1), m1);
+        std::uniform_int_distribution<int> randNum2(pow(10,task.n2len-1), m2);
+        task.n1 = randNum1(randomEngine);
+        task.n2 = randNum2(randomEngine);
+    }
+
+}
 
 class PageRunFormula : public RLPage {
 public:
@@ -144,47 +207,30 @@ public:
 
     void set_random_numbers(bool animateChanges = false)
     {
-        static std::mt19937 randomEngine(std::random_device{}());
-        static std::uniform_int_distribution<int> plusminus(0, 1);
-        static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
-
         gridControlPtr->clear_grid_helper_messages();
         gridControlPtr->reset_helper_data();
 
         // ***********************************************************************************************************
         // * M01
 
-        if (formula_variant == "M0102") {
-            int n1 = nonZeroDigit(randomEngine);
-            int n2 = 10 - n1;
-            int s1 = n1*n2;
-            int z3 = nonZeroDigit(randomEngine);
-            n1 += 10*z3;
-            n2 += 10*z3;
-            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 18, std::to_string(n1*n2), animateChanges );
+        MathTask mt;
+        generate_random_math_task(level, formula_variant, mt);
 
+        if (formula_variant == "M0102") {
+            int z3 = mt.n1 / 10;
+            int s1 = (mt.n1 % 10) * (mt.n2 % 10);
+            gridControlPtr->set_values( 0, std::to_string(mt.n1), 8, std::to_string(mt.n2), 18, std::to_string(mt.n1*mt.n2), animateChanges );
             gridControlPtr->add_helper_data( strprintf("%02i", s1), S("M0102Help01"), "", {{0, 1, 1}, {8, 1, 1}}, 18, 999);
-            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0102Help02"), "", {{0, 0, 1}, {8, 0, 1}}, 18, 0 );
+            gridControlPtr->add_helper_data( std::to_string(mt.n1*mt.n2), S("M0102Help02"), "", {{0, 0, 1}, {8, 0, 1}}, 18, 0 );
 
         } else if (formula_variant == "M0103") {
-            int maxo;
-            if (level == 0) maxo = 14;
-            else if (level == 1) maxo = 50;
-            else maxo = 99;
-            std::uniform_int_distribution<int> nonZero2Num(10, maxo);
-            int n1 = nonZeroDigit(randomEngine);
-            int n2 = 10 - n1;
-            int s1 = n1*n2;
-            int z3 = nonZero2Num(randomEngine);
-            n1 += 10*z3;
-            n2 += 10*z3;
-            gridControlPtr->set_values( 0, std::to_string(n1), 8, std::to_string(n2), 18, std::to_string(n1*n2), animateChanges );
-
+            int z3 = mt.n1 / 10;
+            int s1 = (mt.n1 % 10) * (mt.n2 % 10);
+            gridControlPtr->set_values( 0, std::to_string(mt.n1), 8, std::to_string(mt.n2), 18, std::to_string(mt.n1*mt.n2), animateChanges );
             gridControlPtr->add_helper_data( strprintf("%02i", s1), S("M0103Help01"), "", {{0, 2, 1}, {8, 2, 1}}, 18, 999);
-            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help02"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
-            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help03"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
-            gridControlPtr->add_helper_data( std::to_string(n1*n2), S("M0103Help04"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
-
+            gridControlPtr->add_helper_data( std::to_string(mt.n1*mt.n2), S("M0103Help02"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
+            gridControlPtr->add_helper_data( std::to_string(mt.n1*mt.n2), S("M0103Help03"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
+            gridControlPtr->add_helper_data( std::to_string(mt.n1*mt.n2), S("M0103Help04"), "", {{0, 0, 2}, {8, 0, 2}}, 18, 0 );
         }
 
         // ***********************************************************************************************************
@@ -192,28 +238,22 @@ public:
 
         else if (formula_variant.substr(0, 5) == "M0202") {
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
-            int maxo;
-            if (level == 0) maxo = 9;
-            else if (level == 1) maxo = 15;
-            else maxo = 25;
-            std::uniform_int_distribution<int> nonZeroDigit(1, maxo);
-            int f1, f2; f1 = 1; f2 = 1;
-            if (plusminus(randomEngine)>0) f1 = -1;
-            if (plusminus(randomEngine)>0) f2 = -1;
-            int n1 = hfPtr->base - nonZeroDigit(randomEngine) * f1;
-            int n2 = hfPtr->base - nonZeroDigit(randomEngine) * f2;
-            int res1 = n1 - hfPtr->base;
-            int res2 = n2 - hfPtr->base;
+
+            mt.n1 = hfPtr->base - mt.f1;
+            mt.n2 = hfPtr->base - mt.f2;
+
+            int res1 = mt.n1 - hfPtr->base;
+            int res2 = mt.n2 - hfPtr->base;
             int res3 = res1*res2;
-            int res4 = n1+res2;
-            int res = n1*n2;
+            int res4 = mt.n1+res2;
+
             gridControlPtr->set_values(
                 0,
-                std::to_string(n1),
+                std::to_string(mt.n1),
                 8,
-                std::to_string(n2),
+                std::to_string(mt.n2),
                 gridControlPtr->get_result_grid_position(),
-                std::to_string(n1*n2),
+                std::to_string(mt.n1*mt.n2),
                 animateChanges
             );
 
@@ -225,7 +265,7 @@ public:
             gridControlPtr->add_helper_data( strprintf("%i", res3), S("M0202Help03"), "", {{6, 0, 10}, {14, 0, 10}}, 22, 999 );
             gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{0, 0, 10}, {14, 0, 10}}, 16, 999 );
             gridControlPtr->add_helper_data( strprintf("%i", res4), S("M0202Help04"), "", {{6, 0, 10}, {8, 0, 10}}, 16, 999 );
-            gridControlPtr->add_helper_data( strprintf("%i", res), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 24, 999 );
+            gridControlPtr->add_helper_data( strprintf("%i", mt.n1*mt.n2), RT(S("M0202Help05"), tokens), "", {{16, 0, 5}, {22, 0, 5}}, 24, 999 );
 
         }
 
@@ -234,31 +274,12 @@ public:
 
         else if (formula == "M03")  {
 
-            std::string fv = formula_variant.substr(3,2);
-            int n1len = std::stoi(fv.substr(0,1));
-            int n2len = std::stoi(fv.substr(1,1));
-
             int gx = gridControlPtr->grid_x;
             int gy = gridControlPtr->get_source_grid_y();
             int source_result_pos = (gy-1)*gx;
             int result_pos = gridControlPtr->get_result_grid_position();
 
-            int m1 = pow(10,n1len);
-            int m2 = pow(10,n2len);
-            if (level == 0) {
-                m1 = m1 / 4;
-                m2 = m2 / 4;
-            }
-            else if (level == 1) {
-                m1 = m1 / 2;
-                m2 = m2 / 2;
-            }
-
-            std::uniform_int_distribution<int> randNum1(pow(10,n1len-1), m1);
-            std::uniform_int_distribution<int> randNum2(pow(10,n2len-1), m2);
-            int n1 = randNum1(randomEngine);
-            int n2 = randNum2(randomEngine);
-            gridControlPtr->set_values( 0, std::to_string(n1), gx, std::to_string(n2), result_pos, std::to_string(n1*n2), animateChanges );
+            gridControlPtr->set_values( 0, std::to_string(mt.n1), gx, std::to_string(mt.n2), result_pos, std::to_string(mt.n1*mt.n2), animateChanges );
 
             std::map<std::string, std::string> tokens;
             get_tokens(tokens);
@@ -273,15 +294,15 @@ public:
             int saveri = -1;
             std::string saveRes;
 
-            for (int i = n1len-1; i >= 0; i--) {
-                for (int j = n2len-1; j >=0; j--) {
+            for (int i = mt.n1len-1; i >= 0; i--) {
+                for (int j = mt.n2len-1; j >=0; j--) {
                     int posa = i;
-                    int a = n1;
+                    int a = mt.n1;
                     if (posa > 0) a /= pow(10, posa);
                     a = a % 10;
 
                     int posx = j;
-                    int x = n2;
+                    int x = mt.n2;
                     if (posx>0) x /= pow(10, posx);
                     x = x % 10;
 
@@ -290,7 +311,7 @@ public:
                     sum_ndx_list[ri%gx].emplace_back(ri);
 
                     if (isEasyLevel()) {
-                        gridControlPtr->add_helper_data( strprintf("%i", a*x), RT(S("M03Help01"), tokens), "", {{0, n1len-i-1, 1}, {gx, n2len-j-1, 1}}, ri, 999 );
+                        gridControlPtr->add_helper_data( strprintf("%i", a*x), RT(S("M03Help01"), tokens), "", {{0, mt.n1len-i-1, 1}, {gx, mt.n2len-j-1, 1}}, ri, 999 );
                     } else if  (isMediumLevel() && ((ri%gx == 0) || (ri%gx == gx-1))) {
                         if (ri%gx == gx-1) {
                             saveri = ri;
@@ -304,7 +325,7 @@ public:
             }
 
             // sume
-            for (int i = 0; i < n1len-1 + (n2len-2); i++ ) {
+            for (int i = 0; i < mt.n1len-1 + (mt.n2len-2); i++ ) {
                 std::vector<ItemSelectionData> item_selection_data;
                 for (auto & d : sum_ndx_list[i+1]) {
                     item_selection_data.emplace_back( ItemSelectionData{d, 0, 999 } );
@@ -324,7 +345,7 @@ public:
             // finalna kalkulacija
             int res = 0;
             int finalres = 0;
-            for (int i = 0; i < n1len + (n2len-2); i++ ) {
+            for (int i = 0; i < mt.n1len + (mt.n2len-2); i++ ) {
                 int ri = (gy-1)*gx-1-i;
                 int rri = ri;
                 if (isMediumLevel()) {
@@ -351,8 +372,8 @@ public:
                     std::vector<ItemSelectionData> item_selection_data;
                     int respos = ri - gx - 1;
                     int frespos = respos+gx;
-                    if (i == n1len-1+(n2len-2)) {
-                        respos = (3+n2len-2)*gx;
+                    if (i == mt.n1len-1+(mt.n2len-2)) {
+                        respos = (3+mt.n2len-2)*gx;
                     }
                     sum[gx - 2 - i] += sum[gx-1-i]/10;
                     item_selection_data.emplace_back( ItemSelectionData{rri,0, -1 } );
@@ -360,7 +381,7 @@ public:
                     if (isEasyLevel()) {
                         gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Help04"), tokens), "", item_selection_data, frespos, 999, RT(S("M03Help04MD"), tokens));
                     } else if (isMediumLevel()) {
-                        if (i != n1len + (n2len-2) - 1)
+                        if (i != mt.n1len + (mt.n2len-2) - 1)
                             gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Hard03"), tokens), "", item_selection_data, respos, 999 );
                         else
                             gridControlPtr->add_helper_data( strprintf("%i", sum[gx - 2 - i]), RT(S("M03Hard04"), tokens), "", item_selection_data, source_result_pos, 0, RT(S("M03Hard05"), tokens) );
@@ -373,7 +394,7 @@ public:
                 int respos = gx*(gy-2);
                 item_selection_data.emplace_back( ItemSelectionData{respos,0, 999 } );
                 if (isEasyLevel())
-                    gridControlPtr->add_helper_data( strprintf("%i", n1*n2), RT(S("M03Help05"), tokens), "", item_selection_data, source_result_pos, 0 );
+                    gridControlPtr->add_helper_data( strprintf("%i", mt.n1*mt.n2), RT(S("M03Help05"), tokens), "", item_selection_data, source_result_pos, 0 );
             }
 
         }
