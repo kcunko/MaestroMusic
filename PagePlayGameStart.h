@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include "NetLink.h"
+#include "GameNetLink.h"
 #include "RLEffect.h"
 #include "RLGridItem.h"
 #include "RLPage.h"
@@ -120,7 +120,7 @@ public:
             cancelLobby();
         } else if (lobbyMode == LobbyMode::Server && !gameHandedOff &&
                    (command->id == CMD_START_MULTIPLAYER || command->id == CMD_START_MULTIPLAYER_TEAMS)) {
-            if (publishGameOptions() && netlink.start_game()) {
+            if (netlink.start_game()) {
                 handOffGame();
             } else {
                 showNetlinkError();
@@ -221,18 +221,6 @@ private:
             if (result > 5) return 0;
         }
         return result >= 1 ? result : 0;
-    }
-
-    static bool publishGameOptions()
-    {
-        std::map<std::string, int> options;
-        netlink.get_local_int_options(options);
-        std::string payload;
-        for (const auto& option : options) {
-            if (!payload.empty()) payload += '\n';
-            payload += option.first + "=" + std::to_string(option.second);
-        }
-        return netlink.post_data("game_options", payload);
     }
 
     std::string usersXml(const std::vector<std::string>& users) const
@@ -568,13 +556,14 @@ private:
         }
 
         if (lobbyMode == LobbyMode::ClientChoosing || lobbyMode == LobbyMode::ClientWaiting) {
+            // Start/final messages can arrive together just before the host closes.
+            if (lobbyMode == LobbyMode::ClientWaiting && netlink.is_game_started()) {
+                handOffGame();
+                return;
+            }
             if (!netlink.is_connected()) {
                 showNetlinkError();
                 cancelLobby();
-                return;
-            }
-            if (lobbyMode == LobbyMode::ClientWaiting && netlink.is_game_started()) {
-                handOffGame();
                 return;
             }
         }
@@ -701,7 +690,7 @@ private:
 
     void showNetlinkError()
     {
-        const std::string error = netlink.last_error();
+        const std::string error = netlink.game_error().empty() ? netlink.last_error() : netlink.game_error();
         if (error.empty() || error == lastNetworkError) {
             return;
         }

@@ -34,6 +34,8 @@
 
 #include "commands.h"
 #include "GameSession.h"
+#include "GameNetLink.h"
+#include "GameReport.h"
 
 class helper_factors {
 public:
@@ -117,12 +119,14 @@ public:
     PageRunFormula(
         std::vector<MathTask> tasks,
         r::Rectangle position,
-        std::function<void()> onHome
+        std::function<void()> onHome,
+        GameNetLink* gameLink = nullptr
     )
         : RLPage("Game", position),
           onHome(std::move(onHome)),
           mode(Mode::Game),
-          gameTasks(std::move(tasks))
+          gameTasks(std::move(tasks)),
+          gameLink(gameLink)
     {
         if (!this->onHome) {
             throw std::invalid_argument("Home navigation callback must be provided.");
@@ -141,6 +145,11 @@ public:
         formula_variants = {gameTasks.front().formula_variant};
         gameStartedAt = taskStartedAt = std::chrono::steady_clock::now();
         buildVariantControls();
+    }
+
+    ~PageRunFormula() {
+        clearOutgoingXmlControls();
+        clearVariantEffects();
     }
 
     void init()
@@ -372,7 +381,8 @@ public:
 
     bool processInput(const RLInputData& input) override
     {
-        if (gameFinished || !gridControlPtr) return RLPage::processInput(input);
+        if (gameFinished || (gameLink && !gameLink->can_answer()) || !gridControlPtr)
+            return RLPage::processInput(input);
         if (helperMessagesListBoxPtr && (input.mousePressed || input.cancel)) {
             dismissHelperMessagesList();
             return true;
@@ -386,10 +396,16 @@ public:
     }
 
     CMDPtr processCommands() override {
+        refreshMultiplayer();
         updateGameTimer();
         if (gameResultsPtr) {
             const CMDPtr resultCommand = gameResultsPtr->processCommands();
             if (resultCommand && resultCommand->id == CMD_HOME) onHome();
+            else if (resultCommand && resultCommand->id == CMD_FINISH_GAME && gameLink) gameLink->finish_game();
+            else if (resultCommand && resultCommand->id == CMD_LEAVE_GAME && gameLink) gameLink->leave_game();
+            const auto action = messageControlsBannerPtr ? messageControlsBannerPtr->processCommands() : nullptr;
+            if (action && action->id == CMD_FINISH_GAME && gameLink) gameLink->finish_game();
+            else if (action && action->id == CMD_LEAVE_GAME && gameLink) gameLink->leave_game();
             return nullptr;
         }
 
@@ -427,7 +443,13 @@ public:
         }
         if (!cmd) return nullptr;
 
-        if (cmd->id == CmdID::CMD_HOME) {
+        if (cmd->id == CMD_FINISH_GAME && gameLink) {
+            gameLink->finish_game();
+            return nullptr;
+        } else if (cmd->id == CMD_LEAVE_GAME && gameLink) {
+            gameLink->leave_game();
+            return nullptr;
+        } else if (cmd->id == CmdID::CMD_HOME) {
             onHome();
             return nullptr;
         } else if (cmd->id == CmdID::CMD_HELP_WITH_ANSWER) {
@@ -453,7 +475,7 @@ public:
             set_random_numbers(true);
             return nullptr;
         } else if (cmd->id == CmdID::CMD_SEND_RESULT) {
-            if (answerPending) return nullptr;
+            if (answerPending || gameFinished || (gameLink && !gameLink->can_answer())) return nullptr;
             answerPending = true;
             if (mode == Mode::Game) recordGameAnswer();
             effectsmanager.effects.erase(resultButtonPulsateEffectId);
@@ -565,6 +587,12 @@ protected:
 
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
+        leaderboardPtr.reset();
+        if (gameLink) {
+            leaderboardPtr = std::make_shared<GameReportControl>(multiplayerStandingsXml(false));
+            addControl(leaderboardPtr, RLPlacement::PL_TOP);
+            lastSnapshotRevision = gameLink->snapshot().revision;
+        }
 
         std::string rule = RT(S(strprintf("%sRule", formula_variant.c_str())), tokens);
 
@@ -580,10 +608,11 @@ protected:
         std::string mbs4 = R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
 
         if (mode == Mode::Game) {
+            if (gameLink) mbs4 += multiplayerActionXml();
             mbs4 += strprintf(
-                R"(<progress name="game" maxcount="%i" pos="%i" message="%i/%i" width="70sc" height="4sc" font="comicbd.ttf" textcolor="black"/>)",
+                R"(<progress name="game" maxcount="%i" pos="%i" message="%i/%i" width="%isc" height="4sc" font="comicbd.ttf" textcolor="black"/>)",
                 static_cast<int>(gameTasks.size()), static_cast<int>(currentTaskIndex + 1),
-                static_cast<int>(currentTaskIndex + 1), static_cast<int>(gameTasks.size()));
+                static_cast<int>(currentTaskIndex + 1), static_cast<int>(gameTasks.size()), gameLink ? 40 : 70);
             mbs4 += R"(<text name="elapsed" font="comicbd.ttf" height="4sc" align="right">00:00</text>)";
         } else if (formula_variant != "M0102") {
             mbs4 += strprintf(
@@ -966,6 +995,7 @@ protected:
 
     void showResultFeedback()
     {
+        if (gameFinished || (gameLink && !gameLink->can_answer() && gameLink->snapshot().phase != GamePhase::Playing)) return;
         const bool isResultCorrect = gridControlPtr->is_result_correct();
         *resultButtonPtr->paramsPtr = resultButtonParams;
         resultButtonPtr->paramsPtr->type = DIT_IMAGE;
@@ -996,6 +1026,7 @@ protected:
             resultFeedbackPulsateEffectId,
             effectChain,
             [this, isResultCorrect](const std::string&) {
+                if (gameFinished || (gameLink && gameLink->snapshot().phase != GamePhase::Playing)) return;
                 *resultButtonPtr->paramsPtr = resultButtonParams;
                 if (mode == Mode::Game) {
                     advanceGame();
@@ -1007,11 +1038,7 @@ protected:
         );
     }
 
-    struct VariantStats {
-        int correct = 0;
-        int total = 0;
-        double totalSeconds = 0.0;
-    };
+    using VariantStats = GameStats;
 
     void updateGameTimer()
     {
@@ -1039,18 +1066,117 @@ protected:
             strprintf("%i/%i", displayPosition, static_cast<int>(gameTasks.size())));
     }
 
+    std::string multiplayerActionXml() const
+    {
+        if (!gameLink || gameLink->is_leaving()) return {};
+        return strprintf(
+            R"(<button align="left" font="comicbd.ttf" height="3sc" padding="0.5sc" margin-right="1sc" cmd="%i">%s</button>)",
+            gameLink->is_host() ? CMD_FINISH_GAME : CMD_LEAVE_GAME,
+            game_xml(S(gameLink->is_host() ? "FinishGame" : "LeaveGame")).c_str());
+    }
+
+    std::string multiplayerStandingsXml(bool all, bool wrapped = true) const
+    {
+        const auto& state = gameLink->snapshot();
+        const auto self = state.players.find(gameLink->user_id());
+        const auto selfId = self == state.players.end() ? std::string{} :
+            state.teams ? self->second.team : self->second.id;
+        const auto xml = game_standings_xml(state, selfId, all);
+        return wrapped ? R"(<div align="center" bgcolor="239,239,255">)" + xml + "</div>" : xml;
+    }
+
+    void renderMultiplayerScreen(bool final)
+    {
+        const auto scroll = gameResultsPtr ? gameResultsPtr->getScrollPos() : r::Vector2{};
+        clearOutgoingXmlControls();
+        clearVariantEffects();
+        dismissHelperMessagesList();
+        controls.clear();
+        control_positions.clear();
+        gridControlPtr.reset();
+        leaderboardPtr.reset();
+        gameFinished = true;
+        multiplayerWaiting = !final;
+        multiplayerFinal = final;
+        const auto& state = gameLink->snapshot();
+        lastSnapshotRevision = state.revision;
+        titleBannerPtr = std::make_shared<GameReportControl>(strprintf(
+            R"(<div align="center" padding="1sc" bgcolor="skyblue"><text font="comicbd.ttf" height="4sc">%s</text></div>)",
+            game_xml(S(final ? "GameResults" : gameLink->is_leaving() ? "LeavingGame" :
+                state.phase == GamePhase::Stopping ? "GameStopping" : "WaitingForPlayers")).c_str()));
+        addControl(titleBannerPtr, RLPlacement::PL_TOP);
+        messageTitleBannerPtr.reset();
+        messageControlsBannerPtr.reset();
+
+        std::string xml = R"(<div align="center" vscrollbar="true" padding="1sc" bgcolor="239,239,255">)";
+        if (state.connectionLost) xml += strprintf(
+            R"(<text height="3sc" bgcolor="255,225,225">%s</text><br/>)", game_xml(S("GameConnectionLost")).c_str());
+        xml += multiplayerStandingsXml(final, false);
+        if (final) {
+            const auto standings = game_standings(state);
+            for (const auto& entry : standings) {
+                xml += game_variant_xml(entry);
+                if (state.teams) for (const auto& item : state.players) {
+                    if (item.second.team == entry.id) xml += game_variant_xml(item.second);
+                }
+            }
+            xml += strprintf(R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="5sc" padding="1sc" margin="2sc">%s</button>)",
+                CMD_HOME, game_xml(S("ReturnToMenu")).c_str());
+        } else {
+            xml += game_roster_xml(state, gameLink->user_id(), currentTaskIndex >= gameTasks.size() ||
+                (answerPending && currentTaskIndex + 1 == gameTasks.size()));
+            messageControlsBannerPtr = std::make_shared<GameReportControl>(
+                R"(<div align="left" padding="1sc" bgcolor="225,235,255">)" + multiplayerActionXml() + "</div>");
+            addControl(messageControlsBannerPtr, RLPlacement::PL_BOTTOM);
+        }
+        xml += "</div>";
+        gameResultsPtr = std::make_shared<GameReportControl>(xml);
+        gameResultsPtr->setAutoScroll(false, true);
+        addControl(gameResultsPtr, RLPlacement::PL_HMIDDLE);
+        recalcPositions();
+        gameResultsPtr->setScrollPos(scroll);
+    }
+
+    void refreshMultiplayer()
+    {
+        if (!gameLink) return;
+        if (gameLink->is_leaving() && gameLink->leave_complete()) {
+            if (!leaveNavigationRequested) { leaveNavigationRequested = true; onHome(); }
+            return;
+        }
+        const auto& state = gameLink->snapshot();
+        if (state.phase == GamePhase::Finished) {
+            if (!multiplayerFinal) renderMultiplayerScreen(true);
+            return;
+        }
+        if (gameLink->is_leaving() || state.phase == GamePhase::Stopping || gameFinished) {
+            if (!multiplayerWaiting || lastSnapshotRevision != state.revision ||
+                (gameLink->is_leaving() && !waitingForLeave)) {
+                waitingForLeave = gameLink->is_leaving();
+                renderMultiplayerScreen(false);
+            }
+            return;
+        }
+        if (state.revision != lastSnapshotRevision && leaderboardPtr) {
+            removeControl(leaderboardPtr, RLPlacement::PL_TOP);
+            leaderboardPtr = std::make_shared<GameReportControl>(multiplayerStandingsXml(false));
+            addControl(leaderboardPtr, RLPlacement::PL_TOP);
+            lastSnapshotRevision = state.revision;
+            recalcPositions();
+        }
+    }
+
     void recordGameAnswer()
     {
         const bool correct = gridControlPtr->is_result_correct();
         const auto now = std::chrono::steady_clock::now();
         const double seconds = std::chrono::duration<double>(now - taskStartedAt).count();
         VariantStats& stats = variantStats[gameTasks[currentTaskIndex].formula_variant];
-        ++stats.total;
-        stats.totalSeconds += seconds;
+        stats.add(correct, seconds);
+        if (gameLink) gameLink->submit_answer(currentTaskIndex, correct, seconds);
         if (correct) {
             ++correctAnswers;
-            ++stats.correct;
-            score += static_cast<int>(std::lround(1000.0 / (1.0 + seconds)));
+            score += game_answer_score(correct, seconds);
         } else {
             ++incorrectAnswers;
         }
@@ -1059,6 +1185,7 @@ protected:
 
     void advanceGame()
     {
+        if (gameFinished || (gameLink && gameLink->snapshot().phase != GamePhase::Playing)) return;
         answerPending = false;
         if (++currentTaskIndex >= gameTasks.size()) {
             finishGame();
@@ -1087,7 +1214,12 @@ protected:
     void finishGame()
     {
         gameFinished = true;
+        if (gameLink) {
+            renderMultiplayerScreen(false);
+            return;
+        }
         updateGameTitle();
+        clearOutgoingXmlControls();
         clearVariantEffects();
         dismissHelperMessagesList();
         controls.clear();
@@ -1167,6 +1299,14 @@ protected:
     std::vector<std::string> helper_messages;
     std::vector<std::string> levelNames;
     std::vector<std::shared_ptr<helper_factors>> helper_factors_list;
+
+    GameNetLink* gameLink = nullptr;
+    RLXMLControlPtr leaderboardPtr;
+    std::uint64_t lastSnapshotRevision = 0;
+    bool multiplayerWaiting = false;
+    bool multiplayerFinal = false;
+    bool leaveNavigationRequested = false;
+    bool waitingForLeave = false;
 
     Mode mode = Mode::Practice;
     std::vector<MathTask> gameTasks;

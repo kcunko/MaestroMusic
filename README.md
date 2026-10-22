@@ -78,3 +78,37 @@ Update it with `RLXMLControl::set_progress(name, value, message)`. Increasing va
 unfold tick segments from the left and decreasing values unfold empty segments from
 the right. Game score per correct task is `round(1000 / (1 + seconds))`; incorrect
 answers score zero.
+
+## Multiplayer sessions
+
+The application uses `GameNetLink::instance()` through `netlink`. The reusable
+NetLink transport has no singleton or game commands. GameNetLink runs from the
+renderer update loop; gameplay sends and receives messages without blocking UI.
+
+The host freezes the roster and generates one complete task sequence for every
+participant. Each submitted answer sends its task index, correctness and solving
+duration. The host computes the same score as solo play and deduplicates retries
+by session, participant and task index. Application acknowledgments confirm
+receipt. Snapshots are broadcast every three seconds, with immediate initial
+and final results.
+
+Rankings use descending score, then ascending accumulated solving time, then a
+stable identity. Teams sum their members' results and durations. Variant averages
+are weighted by submitted answers, including incorrect answers; unanswered tasks
+and waiting time are excluded. Every original participant remains in the report,
+including those who leave or disconnect without submitting an answer.
+
+Finished players wait on a roster grouped by team. Only the host can use Finish
+game; clients can Leave game and return to the menu. A forced finish collects
+already submitted answers before finalizing, with a three-second response limit.
+Normal completion finalizes automatically after every participant finishes or
+leaves. The final report contains all standings, team variant statistics and
+each member's variant statistics.
+
+Orderly host shutdown sends final results and waits a bounded time for delivery
+acknowledgments. If the host is lost, clients show the last received snapshot with
+a connection-loss notice. Host migration and persistent results are not provided.
+All participants must use the updated version 2 NetLink protocol.
+
+Build with `cmake --build build/build --config Debug`, then run
+`ctest --test-dir build/build -C Debug --output-on-failure`.

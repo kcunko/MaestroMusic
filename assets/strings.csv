@@ -83,3 +83,20 @@ M03Hard03;;Broj koji čine ostale znamenke pribroji broju lijevo.
 M03Hard04;;Broj koji čine ostale znamenke pribroji broju lijevo i upiši u lijevu stranu rezultata.
 M03Hard05;;Prepiši broj na lijevu stranu rezultata.
 
+
+FinishGame;Finish game;Završi igru
+LeaveGame;Leave game;Napusti igru
+LeavingGame;Leaving game...;Napuštanje igre...
+GameStopping;Finishing game...;Završavanje igre...
+GameResults;Results;Rezultati
+GameConnectionLost;Connection to server lost. Showing last received results.;Veza sa serverom je prekinuta. Prikazani su posljednji primljeni rezultati.
+PlayerPlaying;Playing;Rješava
+PlayerFinished;Finished;Završio
+PlayerLeft;Left game;Napustio igru
+PlayerDisconnected;Disconnected;Izgubio vezu
+PlayerStopped;Stopped;Zaustavljen
+Score;Score;Bodovi
+CorrectAnswers;Correct;Točno
+AverageTime;Average time;Prosječno trajanje
+NoAnswers;No submitted answers;Nema predanih odgovora
+ReturnToMenu;Main menu;Glavni izbornik

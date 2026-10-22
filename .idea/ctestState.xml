@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project version="4">
+  <component name="CidrCTestProjectState">
+    <ctestState>
+      <lineNumber testId="path:template/tests/ScrollbarTests.cmake test:ScrollbarTests" value="17" />
+      <lineNumber testId="path:template/tests/ScrollbarTests.cmake test:XMLCheckboxTests" value="17" />
+      <lineNumber testId="path:template/tests/ScrollbarTests.cmake test:XMLInputTests" value="17" />
+      <lineNumber testId="path:template/tests/ScrollbarTests.cmake test:XMLProgressTests" value="17" />
+      <lineNumber testId="path:template/tests/ScrollbarTests.cmake test:XMLSelectTests" value="17" />
+    </ctestState>
+  </component>
+</project>

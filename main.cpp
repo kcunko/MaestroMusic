@@ -59,6 +59,7 @@ int main(void) {
 
     // De-Initialization
     //--------------------------------------------------------------------------------------
+    renderer.shutdown();
     r::CloseWindow();        // Close window and OpenGL context
 
     return 0;

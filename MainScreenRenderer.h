@@ -11,6 +11,7 @@
 class MainScreenRenderer : public ScreenRenderer {
 public:
     bool preDraw();
+    void shutdown();
 
 protected:
     void initializePages() override;

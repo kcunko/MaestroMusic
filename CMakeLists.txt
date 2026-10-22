@@ -72,6 +72,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         # List C/C++ source files with relative paths to this CMakeLists.txt.
         main.cpp
         MainScreenRenderer.cpp
+        GameNetLink.cpp
         template/winsrc/DeviceEnumerator.cpp
         template/helpers/helpers.cpp
         #template/helpers/native-lib.cpp
@@ -130,4 +131,10 @@ if(BUILD_TESTING)
     )
     add_test(NAME NetLinkIntegrationTests COMMAND NetLinkIntegrationTests)
     include(template/tests/ScrollbarTests.cmake)
+    target_sources(XMLProgressTests PRIVATE GameNetLink.cpp)
+    add_executable(GameNetLinkTests tests/GameNetLinkTests.cpp GameNetLink.cpp template/helpers/NetLink.cpp)
+    target_include_directories(GameNetLinkTests PRIVATE "${PROJECT_SOURCE_DIR}")
+    target_link_libraries(GameNetLinkTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
+    add_test(NAME GameNetLinkTests COMMAND GameNetLinkTests)
+    set_tests_properties(GameNetLinkTests PROPERTIES TIMEOUT 60)
 endif()
