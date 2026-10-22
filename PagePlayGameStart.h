@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cctype>
 #include <functional>
+#include <map>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
@@ -119,7 +120,7 @@ public:
             cancelLobby();
         } else if (lobbyMode == LobbyMode::Server && !gameHandedOff &&
                    (command->id == CMD_START_MULTIPLAYER || command->id == CMD_START_MULTIPLAYER_TEAMS)) {
-            if (netlink.start_game()) {
+            if (publishGameOptions() && netlink.start_game()) {
                 handOffGame();
             } else {
                 showNetlinkError();
@@ -220,6 +221,18 @@ private:
             if (result > 5) return 0;
         }
         return result >= 1 ? result : 0;
+    }
+
+    static bool publishGameOptions()
+    {
+        std::map<std::string, int> options;
+        netlink.get_local_int_options(options);
+        std::string payload;
+        for (const auto& option : options) {
+            if (!payload.empty()) payload += '\n';
+            payload += option.first + "=" + std::to_string(option.second);
+        }
+        return netlink.post_data("game_options", payload);
     }
 
     std::string usersXml(const std::vector<std::string>& users) const
@@ -434,7 +447,8 @@ private:
             if (playParamsDialogPtr->getInputValue(token.c_str()) == "true") {
                 count = std::atoi(playParamsDialogPtr->getInputValue(name + "Count").c_str());
             }
-            netlink.set_local_option(name.c_str(), count);
+            const std::string savename = "#" + name;
+            netlink.set_local_option(savename.c_str(), std::max(0, count));
         }
 
         removePageControl(playParamsDialogPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);

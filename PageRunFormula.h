@@ -8,8 +8,11 @@
 // množenje dvoznamenkastih brojeva sa dvoznamenkastim
 
 #include <algorithm>
+#include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <random>
 #include <string>
 #include <utility>
@@ -30,18 +33,7 @@
 #include "FileLoader.h"
 
 #include "commands.h"
-
-typedef struct MathTask {
-    std::string formula;
-    std::string formula_variant;
-    int level;
-    int n1;
-    int n2;
-    int n1len;
-    int n2len;
-    int f1;
-    int f2;
-} MathTask;
+#include "GameSession.h"
 
 class helper_factors {
 public:
@@ -55,68 +47,11 @@ public:
     std::string factorstr;
 };
 
-static void generate_random_math_task(int level, const std::string& formula_variant, MathTask &task)
-{
-    static std::mt19937 randomEngine(std::random_device{}());
-    static std::uniform_int_distribution<int> plusminus(0, 1);
-    static std::uniform_int_distribution<int> nonZeroDigit(1, 9);
-
-    if (formula_variant == "M0102") {
-        task.n1 = nonZeroDigit(randomEngine);
-        task.n2 = 10 - task.n1;
-        int s1 = task.n1*task.n2;
-        int z3 = nonZeroDigit(randomEngine);
-        task.n1 += 10*z3;
-        task.n2 += 10*z3;
-    } else if (formula_variant == "M0103") {
-        int maxo;
-        if (level == 0) maxo = 14;
-        else if (level == 1) maxo = 50;
-        else maxo = 99;
-        std::uniform_int_distribution<int> nonZero2Num(10, maxo);
-        task.n1 = nonZeroDigit(randomEngine);
-        task.n2 = 10 - task.n1;
-        int s1 = task.n1*task.n2;
-        int z3 = nonZero2Num(randomEngine);
-        task.n1 += 10*z3;
-        task.n2 += 10*z3;
-    }  else if (formula_variant.substr(0, 5) == "M0202") {
-        int maxo;
-        if (level == 0) maxo = 9;
-        else if (level == 1) maxo = 15;
-        else maxo = 25;
-        std::uniform_int_distribution<int> nonZeroDigit(1, maxo);
-        int f1, f2; f1 = 1; f2 = 1;
-        if (plusminus(randomEngine)>0) f1 = -1;
-        if (plusminus(randomEngine)>0) f2 = -1;
-        task.f1 = nonZeroDigit(randomEngine) * f1;
-        task.f2 = nonZeroDigit(randomEngine) * f2;
-    } else if (formula_variant.substr(0,3) == "M03") {
-        std::string fv = formula_variant.substr(3,2);
-        task.n1len = std::stoi(fv.substr(0,1));
-        task.n2len = std::stoi(fv.substr(1,1));
-
-        int m1 = pow(10,task.n1len);
-        int m2 = pow(10,task.n2len);
-        if (level == 0) {
-            m1 = m1 / 4;
-            m2 = m2 / 4;
-        }
-        else if (level == 1) {
-            m1 = m1 / 2;
-            m2 = m2 / 2;
-        }
-
-        std::uniform_int_distribution<int> randNum1(pow(10,task.n1len-1), m1);
-        std::uniform_int_distribution<int> randNum2(pow(10,task.n2len-1), m2);
-        task.n1 = randNum1(randomEngine);
-        task.n2 = randNum2(randomEngine);
-    }
-
-}
 
 class PageRunFormula : public RLPage {
 public:
+
+    enum class Mode { Practice, Game };
 
     PageRunFormula(
         const std::string& formula,
@@ -179,6 +114,35 @@ public:
         buildVariantControls();
     }
 
+    PageRunFormula(
+        std::vector<MathTask> tasks,
+        r::Rectangle position,
+        std::function<void()> onHome
+    )
+        : RLPage("Game", position),
+          onHome(std::move(onHome)),
+          mode(Mode::Game),
+          gameTasks(std::move(tasks))
+    {
+        if (!this->onHome) {
+            throw std::invalid_argument("Home navigation callback must be provided.");
+        }
+        if (gameTasks.empty()) {
+            throw std::invalid_argument("A game requires at least one generated task.");
+        }
+        for (int i = 0; i < 10; ++i) {
+            helper_factors_list.emplace_back(std::make_shared<helper_factors>(
+                math_task_base_for_index(i), math_task_factor_for_index(i)));
+        }
+        level = gameTasks.front().level;
+        formula = gameTasks.front().formula;
+        formula_variant = gameTasks.front().formula_variant.substr(0, 5);
+        formula_variant_position = gameTasks.front().helper_factor_index;
+        formula_variants = {gameTasks.front().formula_variant};
+        gameStartedAt = taskStartedAt = std::chrono::steady_clock::now();
+        buildVariantControls();
+    }
+
     void init()
     {
         initializeVariantControls();
@@ -214,7 +178,11 @@ public:
         // * M01
 
         MathTask mt;
-        generate_random_math_task(level, formula_variant, mt);
+        if (mode == Mode::Game) {
+            mt = gameTasks.at(currentTaskIndex);
+        } else if (!generate_random_math_task(level, formula_variant, mt)) {
+            throw std::runtime_error("Unsupported formula variant: " + formula_variant);
+        }
 
         if (formula_variant == "M0102") {
             int z3 = mt.n1 / 10;
@@ -239,8 +207,10 @@ public:
         else if (formula_variant.substr(0, 5) == "M0202") {
             std::shared_ptr<helper_factors> hfPtr = helper_factors_list[formula_variant_position];
 
-            mt.n1 = hfPtr->base - mt.f1;
-            mt.n2 = hfPtr->base - mt.f2;
+            if (mode != Mode::Game) {
+                mt.n1 = hfPtr->base - mt.f1;
+                mt.n2 = hfPtr->base - mt.f2;
+            }
 
             int res1 = mt.n1 - hfPtr->base;
             int res2 = mt.n2 - hfPtr->base;
@@ -402,6 +372,7 @@ public:
 
     bool processInput(const RLInputData& input) override
     {
+        if (gameFinished || !gridControlPtr) return RLPage::processInput(input);
         if (helperMessagesListBoxPtr && (input.mousePressed || input.cancel)) {
             dismissHelperMessagesList();
             return true;
@@ -415,7 +386,14 @@ public:
     }
 
     CMDPtr processCommands() override {
-        CMDPtr cmd = messageTitleBannerPtr->processCommands();
+        updateGameTimer();
+        if (gameResultsPtr) {
+            const CMDPtr resultCommand = gameResultsPtr->processCommands();
+            if (resultCommand && resultCommand->id == CMD_HOME) onHome();
+            return nullptr;
+        }
+
+        CMDPtr cmd = messageTitleBannerPtr ? messageTitleBannerPtr->processCommands() : nullptr;
         if (cmd) {
             if (cmd->id == CmdID::CMD_HELP_LIST) {
                 effectsmanager.effects.erase(helperListButtonFlipEffectId);
@@ -432,7 +410,7 @@ public:
             return cmd;
         }
 
-        cmd = messageControlsBannerPtr->processCommands();
+        cmd = messageControlsBannerPtr ? messageControlsBannerPtr->processCommands() : nullptr;
         if (cmd) {
             if (cmd->id == CmdID::CMD_NEXT) {
                 setFormulaVariantPosition(formula_variant_position + 1);
@@ -445,7 +423,7 @@ public:
         }
 
         if (!cmd) {
-            cmd = gridControlPtr->processCommands();
+            cmd = gridControlPtr ? gridControlPtr->processCommands() : nullptr;
         }
         if (!cmd) return nullptr;
 
@@ -475,6 +453,9 @@ public:
             set_random_numbers(true);
             return nullptr;
         } else if (cmd->id == CmdID::CMD_SEND_RESULT) {
+            if (answerPending) return nullptr;
+            answerPending = true;
+            if (mode == Mode::Game) recordGameAnswer();
             effectsmanager.effects.erase(resultButtonPulsateEffectId);
             RLEffectPtr effect = std::make_shared<RLPulsateEffect>(
                 resultButtonPtr->getPulsateScalePtr(),
@@ -528,10 +509,9 @@ public:
 protected:
     void buildVariantControls()
     {
-        const std::string& tbs = strprintf(
+        const std::string tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
-            APP_ICON, APP_NAME
-            );
+            APP_ICON, APP_NAME);
         titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
@@ -543,7 +523,7 @@ protected:
 
         helper_messages.clear();
 
-        if (!isExpertLevel()) {
+        if (mode == Mode::Practice && !isExpertLevel()) {
             int pos = 1;
             std::string step = S("Step");
             while (true) {
@@ -558,32 +538,37 @@ protected:
             }
         }
 
-        std::string mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
-        if (!helper_messages.empty()) {
+        std::string mbs;
+        if (mode == Mode::Game) {
+            mbs = strprintf(
+                R"(<div align="center" padding="15px" bgcolor="205,255,205"><img name="TickList.png" height="4sc" margin-right="0.5sc"/><text name="correct" font="comicbd.ttf" height="4sc" margin-right="2sc">0</text><img name="XList.png" height="4sc" margin-right="0.5sc"/><text name="incorrect" font="comicbd.ttf" height="4sc" margin-right="2sc">0</text></div>)");
+        } else {
+            mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
+            if (!helper_messages.empty()) {
+                mbs += strprintf(
+                    R"(<button margin="0px" margin-right="1sc" height="4sc" icon="list.png" cmd="%i"></button>)",
+                    CMD_HELP_LIST
+                );
+            }
+
             mbs += strprintf(
-                R"(<button margin="0px" margin-right="1sc" height="4sc" icon="list.png" cmd="%i"></button>)",
-                CMD_HELP_LIST
+                R"(<text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
+                formula.c_str()
             );
+
+            mbs += strprintf(
+                R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
+                RT(S(strprintf("%sTitle", formula_variant.c_str())),tokens).c_str()
+            );
+            mbs += "</div>";
         }
-
-        mbs += strprintf(
-            R"(<text font="comicbd.ttf" height="4sc" align="center">%s</text>)",
-            formula.c_str()
-        );
-
-        mbs += strprintf(
-            R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
-            RT(S(strprintf("%sTitle", formula_variant.c_str())),tokens).c_str()
-        );
-
-        mbs += "</div>";
 
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(mbs);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
 
         std::string rule = RT(S(strprintf("%sRule", formula_variant.c_str())), tokens);
 
-        if (isEasyLevel() || isMediumLevel()) {
+        if (mode == Mode::Practice && (isEasyLevel() || isMediumLevel())) {
             const std::string& mbs3 = strprintf(
                 R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
                 rule.c_str()
@@ -594,24 +579,32 @@ protected:
 
         std::string mbs4 = R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
 
-        if (formula_variant != "M0102") {
+        if (mode == Mode::Game) {
+            mbs4 += strprintf(
+                R"(<progress name="game" maxcount="%i" pos="%i" message="%i/%i" width="70sc" height="4sc" font="comicbd.ttf" textcolor="black"/>)",
+                static_cast<int>(gameTasks.size()), static_cast<int>(currentTaskIndex + 1),
+                static_cast<int>(currentTaskIndex + 1), static_cast<int>(gameTasks.size()));
+            mbs4 += R"(<text name="elapsed" font="comicbd.ttf" height="4sc" align="right">00:00</text>)";
+        } else if (formula_variant != "M0102") {
             mbs4 += strprintf(
                 R"(<button margin="0px" margin-right="1sc" padding="1sc" height="5sc" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
                 CMD_CHANGE_LEVEL
             );
         }
 
-        mbs4 += strprintf(
-            R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="home.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
-            CMD_HOME
-        );
+        if (mode == Mode::Practice) {
+            mbs4 += strprintf(
+                R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="home.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
+                CMD_HOME
+            );
 
-        mbs4 += strprintf(
-            R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="reload.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
-            CMD_RELOAD
-        );
+            mbs4 += strprintf(
+                R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="reload.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
+                CMD_RELOAD
+            );
+        }
 
-        if ((!isExpertLevel()) && (! ((formula == "M03") && isHardLevel()))) {
+        if (mode == Mode::Practice && (!isExpertLevel()) && (! ((formula == "M03") && isHardLevel()))) {
             mbs4 += strprintf(
                 R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
                 SFILE("help", "png").c_str(),
@@ -620,7 +613,7 @@ protected:
             );
         }
 
-        if (formula_variants.size() > 1) {
+        if (mode == Mode::Practice && formula_variants.size() > 1) {
             if (formula_variant_position > 0) {
                 mbs4 += strprintf(
                     R"(<button margin="0px" height="2sc" align="right" icon="left.png" cmd="%i"></button>)",
@@ -698,7 +691,8 @@ protected:
 
         helpButtonPtr.reset();
         helpButtonFlipEffectId.clear();
-        if ((!isExpertLevel()) && (! ((formula == "M03") && isHardLevel())) ) {
+        if (mode == Mode::Practice && (!isExpertLevel()) &&
+            (! ((formula == "M03") && isHardLevel())) ) {
             helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
             if (!helpButtonPtr) {
                 throw std::runtime_error("Help button is missing from the message controls banner.");
@@ -708,11 +702,13 @@ protected:
         }
 
         reloadButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_RELOAD);
-        if (!reloadButtonPtr) {
+        if (mode == Mode::Practice && !reloadButtonPtr) {
             throw std::runtime_error("Reload button is missing from the message controls banner.");
         }
-        reloadButtonFlipEffectId = "flip-reload-button-" +
-                                    std::to_string(reinterpret_cast<std::uintptr_t>(reloadButtonPtr.get()));
+        if (reloadButtonPtr) {
+            reloadButtonFlipEffectId = "flip-reload-button-" +
+                                        std::to_string(reinterpret_cast<std::uintptr_t>(reloadButtonPtr.get()));
+        }
 
         resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_RIGHT | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
         resultButtonParams = *resultButtonPtr->paramsPtr;
@@ -728,6 +724,8 @@ protected:
                                       std::to_string(reinterpret_cast<std::uintptr_t>(levelButtonPtr.get()));
             //throw std::runtime_error("Level button is missing from the message controls banner.");
         }
+
+        if (mode == Mode::Game) updateGameTitle();
 
         recalcPositions();
         startEntranceEffects();
@@ -999,12 +997,129 @@ protected:
             effectChain,
             [this, isResultCorrect](const std::string&) {
                 *resultButtonPtr->paramsPtr = resultButtonParams;
-                if (isResultCorrect) {
+                if (mode == Mode::Game) {
+                    advanceGame();
+                } else if (isResultCorrect) {
                     set_random_numbers(true);
                 }
-                resultButtonPtr->bRedraw = true;
+                if (resultButtonPtr) resultButtonPtr->bRedraw = true;
             }
         );
+    }
+
+    struct VariantStats {
+        int correct = 0;
+        int total = 0;
+        double totalSeconds = 0.0;
+    };
+
+    void updateGameTimer()
+    {
+        if (mode != Mode::Game || gameFinished || !messageControlsBannerPtr) return;
+        const auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(
+            std::chrono::steady_clock::now() - gameStartedAt).count();
+        if (elapsed == lastDisplayedSecond) return;
+        lastDisplayedSecond = elapsed;
+        messageControlsBannerPtr->set_text(
+            "elapsed", strprintf("%02i:%02i", static_cast<int>(elapsed / 60),
+                                  static_cast<int>(elapsed % 60)));
+    }
+
+    void updateGameTitle()
+    {
+        if (!messageTitleBannerPtr || mode != Mode::Game) return;
+        messageTitleBannerPtr->set_text("correct", std::to_string(correctAnswers));
+        messageTitleBannerPtr->set_text("incorrect", std::to_string(incorrectAnswers));
+        const int displayPosition = gameFinished
+            ? static_cast<int>(gameTasks.size())
+            : static_cast<int>(currentTaskIndex + 1);
+        if (!messageControlsBannerPtr) return;
+        messageControlsBannerPtr->set_progress(
+            "game", displayPosition,
+            strprintf("%i/%i", displayPosition, static_cast<int>(gameTasks.size())));
+    }
+
+    void recordGameAnswer()
+    {
+        const bool correct = gridControlPtr->is_result_correct();
+        const auto now = std::chrono::steady_clock::now();
+        const double seconds = std::chrono::duration<double>(now - taskStartedAt).count();
+        VariantStats& stats = variantStats[gameTasks[currentTaskIndex].formula_variant];
+        ++stats.total;
+        stats.totalSeconds += seconds;
+        if (correct) {
+            ++correctAnswers;
+            ++stats.correct;
+            score += static_cast<int>(std::lround(1000.0 / (1.0 + seconds)));
+        } else {
+            ++incorrectAnswers;
+        }
+        updateGameTitle();
+    }
+
+    void advanceGame()
+    {
+        answerPending = false;
+        if (++currentTaskIndex >= gameTasks.size()) {
+            finishGame();
+            return;
+        }
+
+        const MathTask& next = gameTasks[currentTaskIndex];
+        const bool requiresLayoutChange = next.formula != formula ||
+            next.formula_variant.substr(0, 5) != formula_variant ||
+            (next.formula == "M02" && next.helper_factor_index != formula_variant_position);
+        formula = next.formula;
+        formula_variant = next.formula_variant.substr(0, 5);
+        formula_variant_position = next.helper_factor_index;
+        level = next.level;
+        taskStartedAt = std::chrono::steady_clock::now();
+
+        if (requiresLayoutChange) {
+            formula_variants = {next.formula_variant};
+            resetVariantControls();
+        } else {
+            set_random_numbers(true);
+            updateGameTitle();
+        }
+    }
+
+    void finishGame()
+    {
+        gameFinished = true;
+        updateGameTitle();
+        clearVariantEffects();
+        dismissHelperMessagesList();
+        controls.clear();
+        control_positions.clear();
+
+        const std::string title = strprintf(
+            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
+            APP_ICON, APP_NAME);
+        titleBannerPtr = std::make_shared<RLXMLControl>(title);
+        addControl(titleBannerPtr, RLPlacement::PL_TOP);
+
+        const std::string gameSummary = strprintf(
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><img name="TickList.png" height="4sc" margin-right="0.5sc"/><text font="comicbd.ttf" height="4sc" margin-right="2sc">%i</text><img name="XList.png" height="4sc" margin-right="0.5sc"/><text font="comicbd.ttf" height="4sc" margin-right="2sc">%i</text><text font="comicbd.ttf" height="4sc">Score: %i</text></div>)",
+            correctAnswers, incorrectAnswers, score);
+        messageTitleBannerPtr = std::make_shared<RLXMLControl>(gameSummary);
+        addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
+
+        std::string report = R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">Rezultati</text><br height="2sc"/>)";
+        for (const auto& result : variantStats) {
+            const double average = result.second.total > 0
+                ? result.second.totalSeconds / result.second.total : 0.0;
+            report += strprintf(
+                R"(<text font="comicbd.ttf" height="3sc" margin="1sc">%s - prosječno %.2f s, točno %i/%i</text><br/>)",
+                result.first.c_str(), average, result.second.correct, result.second.total);
+        }
+        report += strprintf(
+            R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="7sc" padding="1sc" margin="2sc">%s</button></div>)",
+            CMD_HOME, S("Cancel").c_str());
+        gameResultsPtr = std::make_shared<RLXMLControl>(report);
+        gameResultsPtr->setAutoScroll(false, true);
+        addControl(gameResultsPtr, RLPlacement::PL_HMIDDLE);
+        recalcPositions();
     }
 
     RLXMLControlPtr titleBannerPtr;
@@ -1014,6 +1129,7 @@ protected:
     RLMessageBoxPtr helperMessagesListBoxPtr;
     RLGridBoardPtr gridControlPtr;
     RLXMLControlPtr statusBarPtr;
+    RLXMLControlPtr gameResultsPtr;
 
     CMDPtr resultCmdPtr;
 
@@ -1051,4 +1167,17 @@ protected:
     std::vector<std::string> helper_messages;
     std::vector<std::string> levelNames;
     std::vector<std::shared_ptr<helper_factors>> helper_factors_list;
+
+    Mode mode = Mode::Practice;
+    std::vector<MathTask> gameTasks;
+    std::size_t currentTaskIndex = 0;
+    std::chrono::steady_clock::time_point gameStartedAt{};
+    std::chrono::steady_clock::time_point taskStartedAt{};
+    long long lastDisplayedSecond = -1;
+    int correctAnswers = 0;
+    int incorrectAnswers = 0;
+    int score = 0;
+    bool answerPending = false;
+    bool gameFinished = false;
+    std::map<std::string, VariantStats> variantStats;
 };

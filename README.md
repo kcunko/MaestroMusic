@@ -61,3 +61,20 @@ DISPLAY=:1 ./Maestro
 SDL_VIDEODRIVER=wayland DISPLAY=:0 ./Maestro
 LIBGL_ALWAYS_SOFTWARE=1 DISPLAY=:0./Maestro
 MESA_GL_VERSION_OVERRIDE=4.5 DISPLAY=:0 ./Maestro
+
+## Game sessions and XML progress
+
+Integer NetLink options whose names start with `#` define task counts. For example,
+`#M0102=3` generates three `M0102` tasks; `level` selects their difficulty.
+
+XML controls support a named progress item:
+
+```xml
+<progress name="game" maxcount="10" pos="1" message="1/10"
+          width="70sc" height="4sc" font="comicbd.ttf" textcolor="black"/>
+```
+
+Update it with `RLXMLControl::set_progress(name, value, message)`. Increasing values
+unfold tick segments from the left and decreasing values unfold empty segments from
+the right. Game score per correct task is `round(1000 / (1 + seconds))`; incorrect
+answers score zero.
