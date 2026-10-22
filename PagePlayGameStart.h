@@ -754,7 +754,7 @@ private:
 
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr titleBannerShortPtr;
-    RLXMLControlPtr gameTitleBannerPtr;
+        RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr playParamsDialogPtr;
     RLXMLMessageBoxPtr teamCountMessageBoxPtr;

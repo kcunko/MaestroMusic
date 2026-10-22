@@ -33,28 +33,53 @@ inline std::string game_xml(const std::string& value) {
 }
 
 inline std::string game_time(double seconds) {
-    const auto whole = static_cast<long long>(seconds);
-    return strprintf("%02lld:%02lld:%05.2f", whole / 3600, (whole / 60) % 60,
-                     seconds - static_cast<double>((whole / 60) * 60));
+    const auto whole = static_cast<long long>(std::max(0.0, seconds));
+    return strprintf("%02lld:%02lld", whole / 60, whole % 60);
 }
 
-inline std::string game_stats_xml(const GameStats& stats, const char* height = "3sc") {
+inline std::string game_cell_xml(const std::string& value, const char* icon = "", const char* name = "") {
     return strprintf(
-        R"(<img name="TickList.png" height="%s" margin-left="1sc"/><text height="%s" margin-right="1sc">%i</text><img name="XList.png" height="%s"/><text height="%s" margin-right="1sc">%i</text><text height="%s" margin-right="1sc">%s: %i</text><text height="%s">%s</text>)",
-        height, height, stats.correct, height, height, stats.total - stats.correct,
-        height, game_xml(S("Score")).c_str(), stats.score, height, game_time(stats.totalSeconds).c_str());
+        R"(<td align="center" padding="0.5sc">%s<text name="%s" height="2.5sc">%s</text></td>)",
+        *icon ? strprintf(R"(<img name="%s" height="2.5sc" margin-right="0.3sc"/>)", icon).c_str() : "",
+        name, game_xml(value).c_str());
+}
+
+inline std::string game_table_header_xml(const std::vector<std::string>& labels) {
+    std::string xml = R"(<table width="100%" align="left" margin-bottom="1sc"><tr bgcolor="white">)";
+    for (const auto& label : labels) {
+        xml += game_cell_xml(S(label), label == "CorrectAnswers" ? "TickList.png" :
+                            label == "IncorrectAnswers" ? "XList.png" : "");
+    }
+    return xml + "</tr>";
+}
+
+inline std::string game_stats_xml(const GameStats& stats, bool average = false) {
+    return game_cell_xml(std::to_string(stats.correct)) +
+        game_cell_xml(std::to_string(stats.total - stats.correct)) +
+        game_cell_xml(std::to_string(stats.score)) +
+        game_cell_xml(game_time(average && stats.total ? stats.totalSeconds / stats.total : stats.totalSeconds));
+}
+
+inline std::string game_summary_xml(const GameStats& stats, bool live = false) {
+    return game_table_header_xml({"CorrectAnswers", "IncorrectAnswers", "Score", "Time"}) +
+        "<tr>" + (live ?
+            game_cell_xml(std::to_string(stats.correct), "", "correct") +
+            game_cell_xml(std::to_string(stats.total - stats.correct), "", "incorrect") +
+            game_cell_xml(std::to_string(stats.score), "", "score") +
+            game_cell_xml(game_time(stats.totalSeconds), "", "totalTime") : game_stats_xml(stats)) +
+        "</tr></table>";
 }
 
 inline std::string game_row_xml(const GamePlayerStats& entry, std::size_t position, bool self) {
-    // RLXMLControl is a flat markup format: nested div children are not parsed.
-    return strprintf(R"(<text font="comicbd.ttf" height="2.5sc" padding="0.5sc" bgcolor="%s">%zu. %s</text>%s<br height="0.5sc"/>)",
-        self ? "205,255,205" : "239,239,255", position, game_xml(entry.name).c_str(),
-        game_stats_xml(entry.stats, "2.5sc").c_str());
+    return strprintf(R"(<tr bgcolor="%s">)", self ? "205,255,205" : "239,239,255") +
+        game_cell_xml(std::to_string(position) + ".") + game_cell_xml(entry.name) +
+        game_stats_xml(entry.stats) + "</tr>";
 }
 
 inline std::string game_standings_xml(const GameSnapshot& state, const std::string& selfId, bool all) {
     const auto standings = game_standings(state);
-    std::string xml;
+    std::string xml = game_table_header_xml({"Place", state.teams ? "Team" : "Player",
+                                            "CorrectAnswers", "IncorrectAnswers", "Score", "Time"});
     bool ownIncluded = false;
     for (std::size_t i = 0; i < standings.size(); ++i) {
         const bool own = standings[i].id == selfId;
@@ -66,20 +91,17 @@ inline std::string game_standings_xml(const GameSnapshot& state, const std::stri
     if (!all && !ownIncluded) for (std::size_t i = 0; i < standings.size(); ++i) {
         if (standings[i].id == selfId) xml += game_row_xml(standings[i], i + 1, true);
     }
-    return xml;
+    return xml + "</table>";
 }
 
 inline std::string game_variant_xml(const GamePlayerStats& entry) {
-    std::string xml = strprintf(R"(<text font="comicbd.ttf" height="3sc" margin-top="2sc">%s</text><br/>)",
-                               game_xml(entry.name).c_str());
-    for (const auto& variant : entry.variants) {
-        const auto& stats = variant.second;
-        xml += strprintf(
-            R"(<text height="2.5sc" margin="0.5sc">%s — %s: %i, %s: %i/%i, %s: %.2f s</text><br/>)",
-            game_xml(variant.first).c_str(), game_xml(S("Score")).c_str(), stats.score,
-            game_xml(S("CorrectAnswers")).c_str(), stats.correct, stats.total,
-            game_xml(S("AverageTime")).c_str(), stats.total ? stats.totalSeconds / stats.total : 0.0);
-    }
+    std::string xml;
+    if (!entry.name.empty()) xml = strprintf(R"(<text font="comicbd.ttf" height="3sc" margin-top="2sc">%s</text><br/>)",
+                                           game_xml(entry.name).c_str());
+    xml += game_table_header_xml({"Formula", "CorrectAnswers", "IncorrectAnswers", "Score", "AverageTime"});
+    for (const auto& variant : entry.variants)
+        xml += "<tr>" + game_cell_xml(variant.first) + game_stats_xml(variant.second, true) + "</tr>";
+    xml += "</table>";
     if (entry.variants.empty()) xml += strprintf(R"(<text height="2.5sc">%s</text><br/>)", game_xml(S("NoAnswers")).c_str());
     return xml;
 }
@@ -103,16 +125,14 @@ inline std::string game_roster_xml(const GameSnapshot& state, const std::string&
         if (a.name != b.name) return a.name < b.name;
         return a.id < b.id;
     });
-    std::string xml, previousTeam;
+    std::string xml = state.teams ? game_table_header_xml({"Team", "Player", "Status"}) :
+        game_table_header_xml({"Player", "Status"});
     for (const auto& player : players) {
-        if (state.teams && player.team != previousTeam) {
-            previousTeam = player.team;
-            xml += strprintf(R"(<text font="comicbd.ttf" height="3sc" margin-top="2sc">%s</text><br/>)", game_xml(player.team).c_str());
-        }
         const auto status = player.id == self && selfFinished && player.status == GamePlayerStatus::Active
             ? GamePlayerStatus::Finished : player.status;
-        xml += strprintf(R"(<text height="2.5sc" margin="0.5sc">%s — %s</text><br/>)",
-                         game_xml(player.name).c_str(), game_xml(game_status_name(status)).c_str());
+        xml += "<tr>";
+        if (state.teams) xml += game_cell_xml(player.team);
+        xml += game_cell_xml(player.name) + game_cell_xml(game_status_name(status)) + "</tr>";
     }
-    return xml;
+    return xml + "</table>";
 }

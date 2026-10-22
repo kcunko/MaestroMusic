@@ -529,6 +529,11 @@ public:
     }
 
 protected:
+    bool canShowAnswerHelp() const
+    {
+        return !isExpertLevel() && !(formula == "M03" && isHardLevel());
+    }
+
     void buildVariantControls()
     {
         const std::string tbs = strprintf(
@@ -562,8 +567,8 @@ protected:
 
         std::string mbs;
         if (mode == Mode::Game) {
-            mbs = strprintf(
-                R"(<div align="center" padding="15px" bgcolor="205,255,205"><img name="TickList.png" height="4sc" margin-right="0.5sc"/><text name="correct" font="comicbd.ttf" height="4sc" margin-right="2sc">0</text><img name="XList.png" height="4sc" margin-right="0.5sc"/><text name="incorrect" font="comicbd.ttf" height="4sc" margin-right="2sc">0</text></div>)");
+            mbs = R"(<div align="center" padding="1sc" bgcolor="205,255,205">)" +
+                game_summary_xml(currentGameStats(), true) + "</div>";
         } else {
             mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
             if (!helper_messages.empty()) {
@@ -609,6 +614,14 @@ protected:
 
         if (mode == Mode::Game) {
             if (gameLink) mbs4 += multiplayerActionXml();
+            if (canShowAnswerHelp()) {
+                mbs4 += strprintf(
+                    R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
+                    SFILE("help", "png").c_str(),
+                    CMD_HELP_WITH_ANSWER,
+                    S("Help").c_str()
+                );
+            }
             mbs4 += strprintf(
                 R"(<progress name="game" maxcount="%i" pos="%i" message="%i/%i" width="%isc" height="4sc" font="comicbd.ttf" textcolor="black"/>)",
                 static_cast<int>(gameTasks.size()), static_cast<int>(currentTaskIndex + 1),
@@ -631,15 +644,15 @@ protected:
                 R"(<button margin="0px" margin-right="1sc" padding="0.5sc" height="5sc" icon="reload.png" font="comicbd.ttf" border="black,3" cmd="%i"></button>)",
                 CMD_RELOAD
             );
-        }
 
-        if (mode == Mode::Practice && (!isExpertLevel()) && (! ((formula == "M03") && isHardLevel()))) {
-            mbs4 += strprintf(
-                R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
-                SFILE("help", "png").c_str(),
-                CMD_HELP_WITH_ANSWER,
-                S("Help").c_str()
-            );
+            if (canShowAnswerHelp()) {
+                mbs4 += strprintf(
+                    R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
+                    SFILE("help", "png").c_str(),
+                    CMD_HELP_WITH_ANSWER,
+                    S("Help").c_str()
+                );
+            }
         }
 
         if (mode == Mode::Practice && formula_variants.size() > 1) {
@@ -720,8 +733,7 @@ protected:
 
         helpButtonPtr.reset();
         helpButtonFlipEffectId.clear();
-        if (mode == Mode::Practice && (!isExpertLevel()) &&
-            (! ((formula == "M03") && isHardLevel())) ) {
+        if (canShowAnswerHelp()) {
             helpButtonPtr = messageControlsBannerPtr->getDrawItemByCommand(CMD_HELP_WITH_ANSWER);
             if (!helpButtonPtr) {
                 throw std::runtime_error("Help button is missing from the message controls banner.");
@@ -847,12 +859,12 @@ protected:
         effectsmanager.effects.erase(levelButtonFlipEffectId);
     }
 
-    bool isExpertLevel()
+    bool isExpertLevel() const
     {
         return level == 3;
     }
 
-    bool isHardLevel()
+    bool isHardLevel() const
     {
         return level == 2;
     }
@@ -1040,6 +1052,25 @@ protected:
 
     using VariantStats = GameStats;
 
+    GameStats currentGameStats() const
+    {
+        GameStats stats;
+        for (const auto& variant : variantStats) stats.merge(variant.second);
+        return stats;
+    }
+
+    void addResultsChrome(const std::string& caption)
+    {
+        addControl(titleBannerPtr, RLPlacement::PL_TOP);
+        gameTitleBannerPtr = std::make_shared<GameReportControl>(strprintf(
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text name="resultsTitle" font="comicbd.ttf" height="4sc">%s</text></div>)",
+            game_xml(caption).c_str()));
+        addControl(gameTitleBannerPtr, RLPlacement::PL_TOP);
+        addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
+        messageTitleBannerPtr.reset();
+        messageControlsBannerPtr.reset();
+    }
+
     void updateGameTimer()
     {
         if (mode != Mode::Game || gameFinished || !messageControlsBannerPtr) return;
@@ -1057,6 +1088,8 @@ protected:
         if (!messageTitleBannerPtr || mode != Mode::Game) return;
         messageTitleBannerPtr->set_text("correct", std::to_string(correctAnswers));
         messageTitleBannerPtr->set_text("incorrect", std::to_string(incorrectAnswers));
+        messageTitleBannerPtr->set_text("score", std::to_string(score));
+        messageTitleBannerPtr->set_text("totalTime", game_time(currentGameStats().totalSeconds));
         const int displayPosition = gameFinished
             ? static_cast<int>(gameTasks.size())
             : static_cast<int>(currentTaskIndex + 1);
@@ -1070,7 +1103,7 @@ protected:
     {
         if (!gameLink || gameLink->is_leaving()) return {};
         return strprintf(
-            R"(<button align="left" font="comicbd.ttf" height="3sc" padding="0.5sc" margin-right="1sc" cmd="%i">%s</button>)",
+            R"(<button align="left" icon="home.png" font="comicbd.ttf" height="3sc" padding="0.5sc" margin-right="1sc" cmd="%i">%s</button>)",
             gameLink->is_host() ? CMD_FINISH_GAME : CMD_LEAVE_GAME,
             game_xml(S(gameLink->is_host() ? "FinishGame" : "LeaveGame")).c_str());
     }
@@ -1100,13 +1133,8 @@ protected:
         multiplayerFinal = final;
         const auto& state = gameLink->snapshot();
         lastSnapshotRevision = state.revision;
-        titleBannerPtr = std::make_shared<GameReportControl>(strprintf(
-            R"(<div align="center" padding="1sc" bgcolor="skyblue"><text font="comicbd.ttf" height="4sc">%s</text></div>)",
-            game_xml(S(final ? "GameResults" : gameLink->is_leaving() ? "LeavingGame" :
-                state.phase == GamePhase::Stopping ? "GameStopping" : "WaitingForPlayers")).c_str()));
-        addControl(titleBannerPtr, RLPlacement::PL_TOP);
-        messageTitleBannerPtr.reset();
-        messageControlsBannerPtr.reset();
+        addResultsChrome(S(final ? "GameResults" : gameLink->is_leaving() ? "LeavingGame" :
+                state.phase == GamePhase::Stopping ? "GameStopping" : "WaitingForPlayers"));
 
         std::string xml = R"(<div align="center" vscrollbar="true" padding="1sc" bgcolor="239,239,255">)";
         if (state.connectionLost) xml += strprintf(
@@ -1120,7 +1148,7 @@ protected:
                     if (item.second.team == entry.id) xml += game_variant_xml(item.second);
                 }
             }
-            xml += strprintf(R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="5sc" padding="1sc" margin="2sc">%s</button>)",
+            xml += strprintf(R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="10sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_HOME, game_xml(S("ReturnToMenu")).c_str());
         } else {
             xml += game_roster_xml(state, gameLink->user_id(), currentTaskIndex >= gameTasks.size() ||
@@ -1225,36 +1253,25 @@ protected:
         controls.clear();
         control_positions.clear();
 
-        const std::string title = strprintf(
-            R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
-            APP_ICON, APP_NAME);
-        titleBannerPtr = std::make_shared<RLXMLControl>(title);
-        addControl(titleBannerPtr, RLPlacement::PL_TOP);
+        gridControlPtr.reset();
+        addResultsChrome(S("GameResults"));
 
-        const std::string gameSummary = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,255,205"><img name="TickList.png" height="4sc" margin-right="0.5sc"/><text font="comicbd.ttf" height="4sc" margin-right="2sc">%i</text><img name="XList.png" height="4sc" margin-right="0.5sc"/><text font="comicbd.ttf" height="4sc" margin-right="2sc">%i</text><text font="comicbd.ttf" height="4sc">Score: %i</text></div>)",
-            correctAnswers, incorrectAnswers, score);
-        messageTitleBannerPtr = std::make_shared<RLXMLControl>(gameSummary);
-        addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
-
-        std::string report = R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255"><text font="comicbd.ttf" height="4sc">Rezultati</text><br height="2sc"/>)";
-        for (const auto& result : variantStats) {
-            const double average = result.second.total > 0
-                ? result.second.totalSeconds / result.second.total : 0.0;
-            report += strprintf(
-                R"(<text font="comicbd.ttf" height="3sc" margin="1sc">%s - prosječno %.2f s, točno %i/%i</text><br/>)",
-                result.first.c_str(), average, result.second.correct, result.second.total);
-        }
+        std::string report = R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255">)";
+        report += game_summary_xml(currentGameStats());
+        GamePlayerStats entry;
+        entry.variants = variantStats;
+        report += game_variant_xml(entry);
         report += strprintf(
-            R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="7sc" padding="1sc" margin="2sc">%s</button></div>)",
-            CMD_HOME, S("Cancel").c_str());
-        gameResultsPtr = std::make_shared<RLXMLControl>(report);
+            R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="5sc" padding="1sc" margin="2sc">%s</button></div>)",
+            CMD_HOME, game_xml(S("ReturnToMenu")).c_str());
+        gameResultsPtr = std::make_shared<GameReportControl>(report);
         gameResultsPtr->setAutoScroll(false, true);
         addControl(gameResultsPtr, RLPlacement::PL_HMIDDLE);
         recalcPositions();
     }
 
     RLXMLControlPtr titleBannerPtr;
+    RLXMLControlPtr gameTitleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;
     RLXMLControlPtr messageRuleBannerPtr;
     RLXMLControlPtr messageControlsBannerPtr;
