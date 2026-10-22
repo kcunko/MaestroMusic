@@ -1,0 +1,205 @@
+#pragma once
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <random>
+#include <string>
+#include <vector>
+
+struct MathTask {
+    std::string formula;
+    std::string formula_variant;
+    int level = 0;
+    int n1 = 0;
+    int n2 = 0;
+    int n1len = 0;
+    int n2len = 0;
+    int f1 = 0;
+    int f2 = 0;
+    int helper_factor_index = 0;
+};
+
+inline std::mt19937& math_task_random_engine()
+{
+    static std::mt19937 engine(std::random_device{}());
+    return engine;
+}
+
+inline int math_task_base_for_index(int index)
+{
+    static constexpr int bases[] = {100, 50, 150, 200, 250, 300, 350, 400, 450, 500};
+    return bases[std::clamp(index, 0, 9)];
+}
+
+inline std::string math_task_factor_for_index(int index)
+{
+    static const char* factors[] = {
+        "100", "100/2", "300/2", "200", "500/2",
+        "300", "700/2", "400", "900/2", "500"
+    };
+    return factors[std::clamp(index, 0, 9)];
+}
+
+inline bool generate_random_math_task(int level, const std::string& formula_variant, MathTask& task)
+{
+    if (formula_variant.size() < 5 || formula_variant[0] != 'M') return false;
+
+    auto& engine = math_task_random_engine();
+    std::uniform_int_distribution<int> plusminus(0, 1);
+    std::uniform_int_distribution<int> nonZeroDigit(1, 9);
+    task = {};
+    task.level = std::clamp(level, 0, 3);
+    task.formula_variant = formula_variant;
+    task.formula = formula_variant.substr(0, 3);
+
+    if (formula_variant == "M0102") {
+        task.n1 = nonZeroDigit(engine);
+        task.n2 = 10 - task.n1;
+        const int prefix = nonZeroDigit(engine);
+        task.n1 += 10 * prefix;
+        task.n2 += 10 * prefix;
+    } else if (formula_variant == "M0103") {
+        const int maximum = task.level == 0 ? 14 : task.level == 1 ? 50 : 99;
+        std::uniform_int_distribution<int> prefix(10, maximum);
+        task.n1 = nonZeroDigit(engine);
+        task.n2 = 10 - task.n1;
+        const int value = prefix(engine);
+        task.n1 += 10 * value;
+        task.n2 += 10 * value;
+    } else if (formula_variant.compare(0, 5, "M0202") == 0) {
+        if (formula_variant.size() >= 7) {
+            try {
+                task.helper_factor_index = std::clamp(std::stoi(formula_variant.substr(5, 2)), 0, 9);
+            } catch (...) {
+                task.helper_factor_index = 0;
+            }
+        } else {
+            std::uniform_int_distribution<int> factorIndex(0, 9);
+            task.helper_factor_index = factorIndex(engine);
+        }
+        const int maximum = task.level == 0 ? 9 : task.level == 1 ? 15 : 25;
+        std::uniform_int_distribution<int> offset(1, maximum);
+        task.f1 = offset(engine) * (plusminus(engine) ? -1 : 1);
+        task.f2 = offset(engine) * (plusminus(engine) ? -1 : 1);
+        const int base = math_task_base_for_index(task.helper_factor_index);
+        task.n1 = base - task.f1;
+        task.n2 = base - task.f2;
+    } else if (formula_variant.compare(0, 3, "M03") == 0) {
+        const std::string dimensions = formula_variant.substr(3, 2);
+        if (dimensions.size() != 2 || dimensions[0] < '1' || dimensions[0] > '9' ||
+            dimensions[1] < '1' || dimensions[1] > '9') return false;
+        task.n1len = dimensions[0] - '0';
+        task.n2len = dimensions[1] - '0';
+        int maximum1 = static_cast<int>(std::pow(10, task.n1len));
+        int maximum2 = static_cast<int>(std::pow(10, task.n2len));
+        if (task.level == 0) {
+            maximum1 /= 4;
+            maximum2 /= 4;
+        } else if (task.level == 1) {
+            maximum1 /= 2;
+            maximum2 /= 2;
+        }
+        std::uniform_int_distribution<int> first(
+            static_cast<int>(std::pow(10, task.n1len - 1)), maximum1);
+        std::uniform_int_distribution<int> second(
+            static_cast<int>(std::pow(10, task.n2len - 1)), maximum2);
+        task.n1 = first(engine);
+        task.n2 = second(engine);
+    } else {
+        return false;
+    }
+    return true;
+}
+
+inline std::vector<MathTask> generate_game_tasks(
+    const std::map<std::string, int>& options,
+    int level)
+{
+    std::vector<MathTask> tasks;
+    for (const auto& option : options) {
+        if (option.first.size() < 2 || option.first.front() != '#' || option.second <= 0) continue;
+        const std::string formulaVariant = option.first.substr(1);
+        for (int index = 0; index < option.second; ++index) {
+            MathTask task;
+            if (generate_random_math_task(level, formulaVariant, task)) tasks.push_back(task);
+        }
+    }
+    return tasks;
+}
+
+inline int game_answer_score(bool correct, double seconds)
+{
+    return correct ? static_cast<int>(std::lround(1000.0 / (1.0 + seconds))) : 0;
+}
+
+struct GameStats {
+    int correct = 0;
+    int total = 0;
+    int score = 0;
+    double totalSeconds = 0.0;
+
+    void add(bool isCorrect, double seconds) {
+        ++total;
+        if (isCorrect) ++correct;
+        score += game_answer_score(isCorrect, seconds);
+        totalSeconds += seconds;
+    }
+    void merge(const GameStats& other) {
+        correct += other.correct;
+        total += other.total;
+        score += other.score;
+        totalSeconds += other.totalSeconds;
+    }
+};
+
+enum class GamePlayerStatus { Active, Finished, Left, Disconnected, Stopped };
+enum class GamePhase { Lobby, Playing, Stopping, Finished };
+
+struct GamePlayerStats {
+    std::string id;
+    std::string name;
+    std::string team;
+    GamePlayerStatus status = GamePlayerStatus::Active;
+    GameStats stats;
+    std::map<std::string, GameStats> variants;
+};
+
+struct GameSnapshot {
+    std::string session;
+    std::string host;
+    bool teams = false;
+    std::uint64_t revision = 0;
+    GamePhase phase = GamePhase::Lobby;
+    bool connectionLost = false;
+    std::vector<MathTask> tasks;
+    std::map<std::string, GamePlayerStats> players;
+};
+
+inline std::vector<GamePlayerStats> game_standings(const GameSnapshot& snapshot)
+{
+    std::map<std::string, GamePlayerStats> entries;
+    for (const auto& item : snapshot.players) {
+        const auto& player = item.second;
+        const auto key = snapshot.teams ? player.team : player.id;
+        if (!snapshot.teams) {
+            entries[key] = player;
+        } else {
+            auto& team = entries[key];
+            team.id = team.name = team.team = key;
+            team.stats.merge(player.stats);
+            for (const auto& variant : player.variants) team.variants[variant.first].merge(variant.second);
+        }
+    }
+    std::vector<GamePlayerStats> result;
+    for (const auto& entry : entries) result.push_back(entry.second);
+    std::sort(result.begin(), result.end(), [](const auto& a, const auto& b) {
+        if (a.stats.score != b.stats.score) return a.stats.score > b.stats.score;
+        if (a.stats.totalSeconds != b.stats.totalSeconds) return a.stats.totalSeconds < b.stats.totalSeconds;
+        return a.id < b.id;
+    });
+    return result;
+}
+
+
