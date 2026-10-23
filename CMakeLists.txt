@@ -84,6 +84,12 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/RLPage.cpp
 )
 
+if(WIN32)
+    enable_language(RC)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE MaestroVedicMath.rc)
+    target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets")
+endif()
+
 
 #############################
 # remove console window

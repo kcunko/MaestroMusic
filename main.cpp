@@ -36,6 +36,10 @@ int main(void) {
 
     int scrW, scrH;
     renderer.init(&scrW, &scrH);
+    const r::Image icon = assetmanager.getImage(APP_ICON);
+    if (icon.data != nullptr) {
+        r::SetWindowIcon(icon);
+    }
 
     // Main game loop
     while (!r::WindowShouldClose())    // Detect window close button or ESC key
