@@ -98,6 +98,12 @@ are weighted by submitted answers, including incorrect answers; unanswered tasks
 and waiting time are excluded. Every original participant remains in the report,
 including those who leave or disconnect without submitting an answer.
 
+The results screen offers **Restart game** in solo play and for the multiplayer
+host. It immediately starts a new round with fresh random operands and the same
+task variants, counts, difficulty and score configuration. Multiplayer keeps the
+existing connections and team assignments and includes the remaining connected
+participants. Each round has a new session ID and retains the previous TOP20 results.
+
 Finished players wait on a roster grouped by team. Only the host can use Finish
 game; clients can Leave game and return to the menu. A forced finish collects
 already submitted answers before finalizing, with a three-second response limit.
@@ -107,8 +113,33 @@ each member's variant statistics.
 
 Orderly host shutdown sends final results and waits a bounded time for delivery
 acknowledgments. If the host is lost, clients show the last received snapshot with
-a connection-loss notice. Host migration and persistent results are not provided.
-All participants must use the updated version 2 NetLink protocol.
+a connection-loss notice. Host migration is not provided. All participants must
+use the updated game application protocol (version 1) over NetLink protocol 2.
+
+Nicknames are saved for solo, host and client play. Each saved game configuration
+has two persistent high scores tables: solo and individual multiplayer share one,
+and team play uses the other. Multiplayer tables belong to the host; clients view
+the host's tables without importing them into their own configurations. Tables
+are stored with the existing local options in `<executable>.netlink.json`.
+
+Unselected or modified configurations use `_default_`. Returning every parameter
+to its selected configuration's saved value restores that configuration's name.
+Changing parameters or selecting, adding, saving or deleting a configuration
+immediately clears both `_default_` tables, including changes later cancelled.
+Saving changes to or deleting a named configuration clears both of its tables.
+Opening a dialog or changing a nickname does not clear scores.
+
+Each table retains the twenty highest scores, ordered by descending score,
+ascending solving time and stable result identity. Repeated appearances by the
+same player or team are separate results. Team entries include all frozen roster
+members and sum their statistics. A finished game's screen merges the previous
+top twenty with every new result before trimming the persistent table. Current
+results have background `#EFFFEF`; the local player or team's result also has a
+`#DFDFDF` border. Existing per-variant details follow the table. Incomplete solo
+games and unconfirmed snapshots after host loss do not enter high scores.
+
+Use **HighScores** in solo/host setup or the connected lobby (after choosing a
+team when required) to view either table for the active configuration.
 
 Build with `cmake --build build/build --config Debug`, then run
 `ctest --test-dir build/build -C Debug --output-on-failure`.

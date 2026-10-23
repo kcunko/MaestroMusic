@@ -67,7 +67,7 @@ GameStats read_stats(Reader& reader) {
 }
 
 Fields encode_state(const GameSnapshot& state, bool includeTasks) {
-    Fields fields{state.session, state.host, state.teams ? "1" : "0",
+    Fields fields{state.session, "1", state.host, state.configuration.id, state.configuration.name, state.teams ? "1" : "0",
         std::to_string(state.revision), std::to_string(static_cast<int>(state.phase)),
         std::to_string(includeTasks ? state.tasks.size() : 0)};
     if (includeTasks) for (const auto& task : state.tasks) {
@@ -91,6 +91,7 @@ Fields encode_state(const GameSnapshot& state, bool includeTasks) {
             write_stats(fields, variant.second);
         }
     }
+    fields.push_back(game_high_scores_json(state.highScores));
     return fields;
 }
 
@@ -98,7 +99,10 @@ GameSnapshot decode_state(const Fields& fields, const std::vector<MathTask>& pre
     Reader reader{fields};
     GameSnapshot state;
     state.session = reader.text();
+    if (reader.text() != "1") throw std::runtime_error("Incompatible game version. Update all participants.");
     state.host = reader.text();
+    state.configuration.id = reader.text();
+    state.configuration.name = reader.text();
     state.teams = reader.integer(1) != 0;
     state.revision = reader.integer(std::numeric_limits<std::uint64_t>::max());
     state.phase = static_cast<GamePhase>(reader.integer(static_cast<int>(GamePhase::Finished)));
@@ -142,6 +146,7 @@ GameSnapshot decode_state(const Fields& fields, const std::vector<MathTask>& pre
         if (player.id.empty() || !state.players.emplace(player.id, player).second)
             throw std::runtime_error("Invalid game roster");
     }
+    state.highScores = game_high_scores_from_json(reader.text());
     reader.end();
     if (state.session.empty() || state.tasks.empty() || !state.players.count(state.host))
         throw std::runtime_error("Invalid game session");
@@ -153,19 +158,44 @@ GameNetLink::~GameNetLink() { shutdown(); }
 
 void GameNetLink::reset() {
     state_ = {};
+    remoteHighScores_ = {};
+    seenSessions_.clear();
+    clear_round_state();
+    poll_events();
+}
+
+void GameNetLink::clear_round_state() {
     gameError_.clear();
     accepted_.clear();
     pending_.clear();
     stopPending_.clear();
     finalPending_.clear();
+    nextPublish_ = stopDeadline_ = finalDeadline_ = leaveDeadline_ = lastLeaveSent_ = {};
     leaving_ = leaveComplete_ = false;
-    poll_events();
 }
 
 bool GameNetLink::init(const std::string& name) {
     if (!NetLink::init(name)) return false;
     reset();
+    configuration_ = {};
     return true;
+}
+
+GameHighScoresView GameNetLink::high_scores() {
+    if (!is_server() && (is_connected() || remoteHighScores_.ready)) return remoteHighScores_;
+    GameHighScoresStore store(*this);
+    return {true, configuration_, store.load(configuration_.id, false), store.load(configuration_.id, true)};
+}
+
+bool GameNetLink::request_high_scores() {
+    if (!is_connected() || is_server()) return false;
+    return send_to_server("game.highscores.request", {"1"});
+}
+
+void GameNetLink::send_high_scores(const std::string& user) {
+    const auto view = high_scores();
+    send_to(user, "game.highscores", {"1", view.configuration.id, view.configuration.name,
+        game_high_scores_json(view.players), game_high_scores_json(view.teams)});
 }
 
 bool GameNetLink::start_game() {
@@ -183,6 +213,7 @@ bool GameNetLink::start_game() {
     state_.session = user_id() + ":" + std::to_string(Clock::now().time_since_epoch().count()) +
         ":" + std::to_string(++sequence);
     state_.host = user_id();
+    state_.configuration = configuration_;
     state_.teams = !get_connection_options().empty();
     state_.tasks = std::move(tasks);
     state_.phase = GamePhase::Playing;
@@ -201,6 +232,42 @@ bool GameNetLink::start_game() {
         set_accepting_clients(true);
         return false;
     }
+    nextPublish_ = Clock::now();
+    return true;
+}
+
+bool GameNetLink::restart_game() {
+    if (!is_host() || state_.phase != GamePhase::Finished) return false;
+    GameSnapshot next;
+    next.tasks = regenerate_game_tasks(state_.tasks);
+    if (next.tasks.empty()) {
+        gameError_ = "Nije moguće generirati zadatke za novu igru.";
+        return false;
+    }
+    next.session = user_id() + ":" + game_session_id();
+    next.host = state_.host;
+    next.configuration = state_.configuration;
+    next.teams = state_.teams;
+    next.phase = GamePhase::Playing;
+    next.revision = 1;
+    for (const auto& entry : get_users()) {
+        const auto split = next.teams ? entry.find('/') : std::string::npos;
+        const auto id = split == std::string::npos ? entry : entry.substr(split + 1);
+        const auto old = state_.players.find(id);
+        if (old == state_.players.end() || old->second.status == GamePlayerStatus::Left ||
+            old->second.status == GamePlayerStatus::Disconnected) continue;
+        GamePlayerStats player;
+        player.id = id;
+        player.name = old->second.name;
+        player.team = old->second.team;
+        next.players.emplace(id, std::move(player));
+    }
+    if (!broadcast("game.start", encode_state(next, true))) {
+        gameError_ = "Nije moguće poslati početak nove igre.";
+        return false;
+    }
+    clear_round_state();
+    state_ = std::move(next);
     nextPublish_ = Clock::now();
     return true;
 }
@@ -273,6 +340,7 @@ void GameNetLink::finalize() {
         if (item.second.status == GamePlayerStatus::Active) item.second.status = GamePlayerStatus::Stopped;
     }
     state_.phase = GamePhase::Finished;
+    state_.highScores = GameHighScoresStore(*this).record(state_);
     ++state_.revision;
     finalPending_.clear();
     for (const auto& item : state_.players) {
@@ -316,6 +384,11 @@ void GameNetLink::acknowledge_stop() {
 }
 
 void GameNetLink::handle(const NetLinkEvent& event, Clock::time_point now) {
+    if (event.type == NetLinkEvent::Type::Connected) {
+        if (is_server()) send_high_scores(event.sender);
+        else request_high_scores();
+        return;
+    }
     if (event.type == NetLinkEvent::Type::Disconnected) {
         if (is_host()) {
             // A user can reconnect in the lobby before queued events are read.
@@ -337,10 +410,32 @@ void GameNetLink::handle(const NetLinkEvent& event, Clock::time_point now) {
         return;
     }
     if (event.type != NetLinkEvent::Type::Message) return;
+    // Lobby requests have no game session yet and must precede the session guard.
+    if (is_server() && event.topic == "game.highscores.request") {
+        if (event.fields != Fields{"1"}) throw std::runtime_error("Incompatible game version. Update all participants.");
+        send_high_scores(event.sender);
+        return;
+    }
+    if (!is_server() && event.topic == "game.highscores") {
+        if (event.fields.size() != 5 || event.fields[0] != "1")
+            throw std::runtime_error("Incompatible game version. Update all participants.");
+        GameHighScoresView view;
+        view.configuration = {event.fields[1], event.fields[2]};
+        view.players = game_high_scores_from_json(event.fields[3], 20);
+        view.teams = game_high_scores_from_json(event.fields[4], 20);
+        view.ready = true;
+        remoteHighScores_ = std::move(view);
+        return;
+    }
     if (!is_server() && event.topic == "game.start") {
-        if (is_game_started()) return;
+        if (leaving_ || state_.connectionLost ||
+            (state_.phase != GamePhase::Lobby && state_.phase != GamePhase::Finished)) return;
         auto state = decode_state(event.fields, {});
-        if (state.phase != GamePhase::Playing || !state.players.count(user_id())) return;
+        if (state.phase != GamePhase::Playing || !state.players.count(user_id()) ||
+            seenSessions_.count(state.session) ||
+            (!state_.host.empty() && (state.host != state_.host || state.teams != state_.teams))) return;
+        clear_round_state();
+        seenSessions_.insert(state.session);
         state_ = std::move(state);
         return;
     }

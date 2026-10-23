@@ -6,6 +6,7 @@
 #include <map>
 #include <random>
 #include <string>
+#include <utility>
 #include <vector>
 
 struct MathTask {
@@ -129,6 +130,20 @@ inline std::vector<MathTask> generate_game_tasks(
     return tasks;
 }
 
+// Keep the selected variants (including random-base M0202), counts and levels,
+// while generating fresh operands independently of mutable local options.
+inline std::vector<MathTask> regenerate_game_tasks(const std::vector<MathTask>& previous)
+{
+    std::vector<MathTask> tasks;
+    tasks.reserve(previous.size());
+    for (const auto& old : previous) {
+        MathTask task;
+        if (!generate_random_math_task(old.level, old.formula_variant, task)) return {};
+        tasks.push_back(std::move(task));
+    }
+    return tasks;
+}
+
 inline int game_answer_score(bool correct, double seconds)
 {
     return correct ? static_cast<int>(std::lround(1000.0 / (1.0 + seconds))) : 0;
@@ -166,6 +181,20 @@ struct GamePlayerStats {
     std::map<std::string, GameStats> variants;
 };
 
+struct GameConfigurationIdentity {
+    std::string id = "_default_";
+    std::string name = "_default_";
+};
+
+struct GameHighScore {
+    std::string id;
+    std::string session;
+    std::string participant;
+    std::string name;
+    std::vector<std::string> members;
+    GameStats stats;
+};
+
 struct GameSnapshot {
     std::string session;
     std::string host;
@@ -175,6 +204,9 @@ struct GameSnapshot {
     bool connectionLost = false;
     std::vector<MathTask> tasks;
     std::map<std::string, GamePlayerStats> players;
+    GameConfigurationIdentity configuration;
+    // Includes all current results, even those outside the persistent top twenty.
+    std::vector<GameHighScore> highScores;
 };
 
 inline std::vector<GamePlayerStats> game_standings(const GameSnapshot& snapshot)

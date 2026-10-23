@@ -29,7 +29,13 @@ TaskCount;Number of tasks;Broj zadataka
 ChooseGameConfig;Choose game configuration...;Odaberi konfiguraciju igre...
 EnterGameConfigName;Enter configuration name;Unesi ime konfiguracije
 AreYouSure;Are you sure?;Jeste li sigurni?
-ScoreTableMsg;Save configuration to enable High Score table;Snimi konfiguraciju da bi omogućio prikaz tablice najboljh rezultata
+HighScores;TOP20;TOP20
+ScoreTableMsg;Changed or unselected configurations use _default_ scores;Izmijenjena ili neodabrana konfiguracija koristi _default_ rezultate
+Players;Players;Igrači
+Teams;Teams;Timovi
+NoHighScores;No results yet.;Još nema rezultata.
+LoadingHighScores;Loading server results...;Učitavam rezultate servera...
+RestartGame;Restart game;Ponovno igraj
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.

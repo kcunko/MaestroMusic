@@ -134,16 +134,16 @@ public:
         if (gameTasks.empty()) {
             throw std::invalid_argument("A game requires at least one generated task.");
         }
+        if (!gameLink) {
+            soloConfiguration = netlink.game_configuration();
+            soloNickname = syssettings.getStr("user_name");
+            soloSession = game_session_id();
+        }
         for (int i = 0; i < 10; ++i) {
             helper_factors_list.emplace_back(std::make_shared<helper_factors>(
                 math_task_base_for_index(i), math_task_factor_for_index(i)));
         }
-        level = gameTasks.front().level;
-        formula = gameTasks.front().formula;
-        formula_variant = gameTasks.front().formula_variant.substr(0, 5);
-        formula_variant_position = gameTasks.front().helper_factor_index;
-        formula_variants = {gameTasks.front().formula_variant};
-        gameStartedAt = taskStartedAt = std::chrono::steady_clock::now();
+        prepareGameRound();
         buildVariantControls();
     }
 
@@ -400,6 +400,10 @@ public:
         updateGameTimer();
         if (gameResultsPtr) {
             const CMDPtr resultCommand = gameResultsPtr->processCommands();
+            if (resultCommand && resultCommand->id == CMD_RESTART_GAME) {
+                restartGame();
+                return nullptr;
+            }
             if (resultCommand && resultCommand->id == CMD_HOME) onHome();
             else if (resultCommand && resultCommand->id == CMD_FINISH_GAME && gameLink) gameLink->finish_game();
             else if (resultCommand && resultCommand->id == CMD_LEAVE_GAME && gameLink) gameLink->leave_game();
@@ -569,6 +573,7 @@ protected:
         std::string mbs;
         if (mode == Mode::Game) {
             mbs = R"(<div align="center" padding="1sc" bgcolor="205,255,205">)" +
+                game_configuration_xml(gameLink ? gameLink->snapshot().configuration : soloConfiguration) +
                 game_summary_xml(currentGameStats(), true) + "</div>";
         } else {
             mbs = R"(<div align="center" padding="15px" bgcolor="205,255,205">)";
@@ -1058,6 +1063,71 @@ protected:
 
     using VariantStats = GameStats;
 
+    void prepareGameRound()
+    {
+        currentTaskIndex = 0;
+        correctAnswers = incorrectAnswers = score = 0;
+        variantStats.clear();
+        answerPending = gameFinished = false;
+        multiplayerWaiting = multiplayerFinal = leaveNavigationRequested = waitingForLeave = false;
+        lastSnapshotRevision = 0;
+        displayedSession = gameLink ? gameLink->snapshot().session : soloSession;
+        lastDisplayedSecond = -1;
+        level = gameTasks.front().level;
+        formula = gameTasks.front().formula;
+        formula_variant = gameTasks.front().formula_variant.substr(0, 5);
+        formula_variant_position = gameTasks.front().helper_factor_index;
+        formula_variants = {gameTasks.front().formula_variant};
+        gameStartedAt = taskStartedAt = std::chrono::steady_clock::now();
+    }
+
+    void beginGameRound(std::vector<MathTask> tasks)
+    {
+        clearOutgoingXmlControls();
+        clearVariantEffects();
+        dismissHelperMessagesList();
+        controls.clear();
+        control_positions.clear();
+        gameResultsPtr.reset();
+        gameTitleBannerPtr.reset();
+        gridControlPtr.reset();
+        leaderboardPtr.reset();
+        gameTasks = std::move(tasks);
+        prepareGameRound();
+        buildVariantControls();
+        initializeVariantControls();
+    }
+
+    void restartGame()
+    {
+        if (mode != Mode::Game || !gameFinished) return;
+        if (gameLink) {
+            if (!multiplayerFinal || !gameLink->is_host()) return;
+            if (!gameLink->restart_game()) {
+                addMessageBox(gameLink->game_error(), position.width * 0.1f,
+                    position.height * 0.15f, position.width * 0.8f);
+                return;
+            }
+            beginGameRound(gameLink->snapshot().tasks);
+        } else {
+            auto tasks = regenerate_game_tasks(gameTasks);
+            if (tasks.empty()) {
+                addMessageBox("Nije moguće generirati zadatke za novu igru.", position.width * 0.1f,
+                    position.height * 0.15f, position.width * 0.8f);
+                return;
+            }
+            soloSession = game_session_id();
+            beginGameRound(std::move(tasks));
+        }
+    }
+
+    std::string restartButtonXml(int height) const
+    {
+        return strprintf(
+            R"(<button font="comicbd.ttf" icon="reload.png" cmd="%i" height="%isc" padding="1sc" margin="2sc">%s</button>)",
+            CMD_RESTART_GAME, height, game_xml(S("RestartGame")).c_str());
+    }
+
     GameStats currentGameStats() const
     {
         GameStats stats;
@@ -1146,7 +1216,13 @@ protected:
         std::string xml = R"(<div align="center" vscrollbar="true" padding="1sc" bgcolor="239,239,255">)";
         if (state.connectionLost) xml += strprintf(
             R"(<text height="3sc" bgcolor="255,225,225">%s</text><br/>)", game_xml(S("GameConnectionLost")).c_str());
-        xml += multiplayerStandingsXml(final, false);
+        if (final && !state.connectionLost) {
+            const auto self = state.players.find(gameLink->user_id());
+            const auto selfId = self == state.players.end() ? std::string{} :
+                state.teams ? self->second.team : self->second.id;
+            xml += game_configuration_xml(state.configuration) +
+                game_high_scores_xml(state.highScores, state.teams, state.session, selfId);
+        } else xml += multiplayerStandingsXml(final, false);
         if (final) {
             const auto standings = game_standings(state);
             for (const auto& entry : standings) {
@@ -1155,6 +1231,7 @@ protected:
                     if (item.second.team == entry.id) xml += game_variant_xml(item.second);
                 }
             }
+            if (gameLink->is_host() && !state.connectionLost) xml += restartButtonXml(10);
             xml += strprintf(R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="10sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_HOME, game_xml(S("ReturnToMenu")).c_str());
         } else {
@@ -1180,6 +1257,10 @@ protected:
             return;
         }
         const auto& state = gameLink->snapshot();
+        if (state.phase == GamePhase::Playing && state.session != displayedSession) {
+            beginGameRound(state.tasks);
+            return;
+        }
         if (state.phase == GamePhase::Finished) {
             if (!multiplayerFinal) renderMultiplayerScreen(true);
             return;
@@ -1248,6 +1329,7 @@ protected:
 
     void finishGame()
     {
+        if (gameFinished) return;
         gameFinished = true;
         if (gameLink) {
             renderMultiplayerScreen(false);
@@ -1264,10 +1346,21 @@ protected:
         addResultsChrome(S("GameResults"));
 
         std::string report = R"(<div align="center" vscrollbar="true" padding="20px" bgcolor="239,239,255">)";
-        report += game_summary_xml(currentGameStats());
         GamePlayerStats entry;
+        entry.id = "solo";
+        entry.name = soloNickname;
+        entry.stats = currentGameStats();
         entry.variants = variantStats;
+        GameSnapshot result;
+        result.session = soloSession;
+        result.configuration = soloConfiguration;
+        result.phase = GamePhase::Finished;
+        result.players.emplace(entry.id, entry);
+        const auto highScores = GameHighScoresStore(netlink).record(result);
+        report += game_configuration_xml(soloConfiguration) +
+            game_high_scores_xml(highScores, false, soloSession, entry.id);
         report += game_variant_xml(entry);
+        report += restartButtonXml(5);
         report += strprintf(
             R"(<button font="comicbd.ttf" icon="home.png" cmd="%i" height="5sc" padding="1sc" margin="2sc">%s</button></div>)",
             CMD_HOME, game_xml(S("ReturnToMenu")).c_str());
@@ -1277,6 +1370,10 @@ protected:
         recalcPositions();
     }
 
+    GameConfigurationIdentity soloConfiguration;
+    std::string soloNickname;
+    std::string soloSession;
+    std::string displayedSession;
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr gameTitleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;

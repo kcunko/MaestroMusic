@@ -94,6 +94,39 @@ inline std::string game_standings_xml(const GameSnapshot& state, const std::stri
     return xml + "</table>";
 }
 
+inline std::string game_high_scores_xml(const std::vector<GameHighScore>& rows, bool teams,
+                                        const std::string& session = {}, const std::string& self = {}) {
+    auto xml = game_table_header_xml({"Place", teams ? "Team" : "Player", "Score",
+                                      "CorrectAnswers", "IncorrectAnswers", "Time"});
+    for (std::size_t index = 0; index < rows.size(); ++index) {
+        const auto& row = rows[index];
+        const bool current = !session.empty() && row.session == session;
+        const bool own = current && row.participant == self;
+        xml += "<tr";
+        if (current) xml += R"( bgcolor="239,255,239")";
+        if (own) xml += R"( border="223,223,223,255,2")";
+        xml += ">" + game_cell_xml(std::to_string(index + 1) + ".");
+        std::string name = row.name;
+        if (teams && !row.members.empty()) {
+            name += " (";
+            for (std::size_t i = 0; i < row.members.size(); ++i) name += (i ? ", " : "") + row.members[i];
+            name += ")";
+        }
+        xml += game_cell_xml(name) + game_cell_xml(std::to_string(row.stats.score)) +
+            game_cell_xml(std::to_string(row.stats.correct)) +
+            game_cell_xml(std::to_string(row.stats.total - row.stats.correct)) +
+            game_cell_xml(game_time(row.stats.totalSeconds)) + "</tr>";
+    }
+    xml += "</table>";
+    if (rows.empty()) xml += strprintf(R"(<text height="2.5sc">%s</text><br/>)", game_xml(S("NoHighScores")).c_str());
+    return xml;
+}
+
+inline std::string game_configuration_xml(const GameConfigurationIdentity& configuration) {
+    return strprintf(R"(<text name="gameConfiguration" font="comicbd.ttf" height="3sc" margin-bottom="1sc">%s</text><br/>)",
+                     game_xml(configuration.name).c_str());
+}
+
 inline std::string game_variant_xml(const GamePlayerStats& entry) {
     std::string xml;
     if (!entry.name.empty()) xml = strprintf(R"(<text font="comicbd.ttf" height="3sc" margin-top="2sc">%s</text><br/>)",

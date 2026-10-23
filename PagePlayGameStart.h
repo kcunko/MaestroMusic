@@ -17,6 +17,7 @@
 
 #include "GameNetLink.h"
 #include "GameConfig.h"
+#include "GameReport.h"
 #include "RLEffect.h"
 #include "RLGridItem.h"
 #include "RLPage.h"
@@ -89,6 +90,10 @@ public:
 
     CMDPtr processCommands() override
     {
+        if (highScoresMessageBoxPtr) {
+            processHighScoresMessageBox();
+            return nullptr;
+        }
         if (gameConfigMessageBoxPtr) {
             processGameConfigMessageBox();
             return nullptr;
@@ -124,7 +129,9 @@ public:
             return nullptr;
         }
 
-        if (command->id == CMD_CANCEL_GAME_START) {
+        if (command->id == CMD_HIGH_SCORES) {
+            showHighScoresMessageBox();
+        } else if (command->id == CMD_CANCEL_GAME_START) {
             cancelLobby();
         } else if (lobbyMode == LobbyMode::Server && !gameHandedOff &&
                    (command->id == CMD_START_MULTIPLAYER || command->id == CMD_START_MULTIPLAYER_TEAMS)) {
@@ -142,6 +149,7 @@ public:
                    command->id >= ConnectionOptionCommandBase &&
                    command->id < ConnectionOptionCommandBase + static_cast<int>(connectionOptions.size())) {
             if (netlink.select_connection_option(connectionOptions[command->id - ConnectionOptionCommandBase])) {
+                netlink.request_high_scores();
                 lobbyMode = LobbyMode::ClientWaiting;
                 nextLobbyRefresh = std::chrono::steady_clock::now();
                 refreshLobbyIfDue();
@@ -258,27 +266,27 @@ private:
 
     std::string usersXml(const std::vector<std::string>& users) const
     {
-        std::string xml;
-        const auto addUser = [&xml](const std::string& user) {
-            std::string uname = user.substr(0, user.rfind('_'));
-            xml += strprintf(
-                R"(<text icon="planck.png" bgcolor="255,255,255" margin-top="0.5sc" margin-right="1sc" padding="1sc" height="4sc">%s</text>)",
-                escapeXml(uname).c_str());
+        std::string xml = game_table_header_xml({"Team", "Players"});
+        const auto nickname = [](const std::string& user) {
+            return user.substr(0, user.rfind('_'));
         };
         if (connectionOptions.empty()) {
-            for (const auto& user : users) addUser(user);
+            for (const auto& user : users)
+                xml += "<tr>" + game_cell_xml("\xE2\x80\x94") + game_cell_xml(nickname(user)) + "</tr>";
         } else {
             for (const auto& option : connectionOptions) {
-                xml += strprintf(R"(<br/><text icon="planck_bw.png" margin-top="0.5sc" margin-right="1sc" height="4sc" padding="1sc">%s:</text>)",
-                                 escapeXml(option).c_str());
+                std::string names;
                 const std::string prefix = option + "/";
                 for (const auto& user : users) {
-                    if (user.compare(0, prefix.size(), prefix) == 0) addUser(user.substr(prefix.size()));
+                    if (user.compare(0, prefix.size(), prefix) == 0) {
+                        if (!names.empty()) names += ", ";
+                        names += nickname(user.substr(prefix.size()));
+                    }
                 }
+                xml += "<tr>" + game_cell_xml(option) + game_cell_xml(names) + "</tr>";
             }
         }
-        xml += "<br/><br/>";
-        return xml;
+        return xml + "</table><br/>";
     }
 
     RLGridItemPtr createSelectionControl() const
@@ -328,6 +336,7 @@ private:
 
         const std::vector<std::string> users = netlink.get_users();
         xml += usersXml(users);
+        xml += highScoresButtonXml();
 
         if (users.size() > 1) {
             xml += strprintf(
@@ -338,7 +347,7 @@ private:
         }
 
         xml += strprintf(
-            R"(<button icon="x.png" padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
+            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -385,6 +394,7 @@ private:
                              escapeXml(S("WaitingForGameStart")).c_str());
             xml += usersXml(users);
         }
+        if (lobbyMode != LobbyMode::ClientChoosing) xml += highScoresButtonXml();
         xml += strprintf(R"(<br/><button icon="x.png"  padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
                          CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
         return std::make_shared<RLXMLControl>(xml);
@@ -434,6 +444,95 @@ private:
             params.groups.push_back(std::move(saved));
         }
         return params;
+    }
+
+    GameConfigurationIdentity activeGameConfiguration() const
+    {
+        if (const auto* config = gameConfigs.find(selectedGameConfig))
+            if (config->params == currentConfigParams()) return {config->id, config->name};
+        return {};
+    }
+
+    void clearDefaultHighScores()
+    {
+        GameHighScoresStore(netlink).clear("_default_");
+    }
+
+    static std::string highScoresButtonXml()
+    {
+        return strprintf(R"(<button icon="list.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="1sc">%s</button>)",
+                         CMD_HIGH_SCORES, escapeXml(S("HighScores")).c_str());
+    }
+
+    std::string highScoresMessageXml()
+    {
+        GameHighScoresView view;
+        if (lobbyMode == LobbyMode::ClientChoosing || lobbyMode == LobbyMode::ClientWaiting ||
+            lobbyMode == LobbyMode::Server) view = netlink.high_scores();
+        else {
+            const auto configuration = activeGameConfiguration();
+            GameHighScoresStore store(netlink);
+            view = {true, configuration, store.load(configuration.id, false), store.load(configuration.id, true)};
+        }
+        std::string xml = R"(<div align="center" vscrollbar="true" padding="1sc" bgcolor="239,239,255">)";
+        xml += strprintf(R"(<text font="comicbd.ttf" height="4sc">%s</text><br/>)", escapeXml(S("HighScores")).c_str());
+        if (view.ready) xml += game_configuration_xml(view.configuration);
+        xml += strprintf(R"(<button font="comicbd.ttf" cmd="%i" height="3sc" padding="1sc" bgcolor="%s">%s</button><button font="comicbd.ttf" cmd="%i" height="3sc" padding="1sc" bgcolor="%s">%s</button><br/>)",
+            CMD_HIGH_SCORES_PLAYERS, highScoresTeams ? "white" : "223,223,223", escapeXml(S("Players")).c_str(),
+            CMD_HIGH_SCORES_TEAMS, highScoresTeams ? "223,223,223" : "white", escapeXml(S("Teams")).c_str());
+        if (view.ready) xml += game_high_scores_xml(highScoresTeams ? view.teams : view.players, highScoresTeams);
+        else xml += strprintf(R"(<text height="3sc">%s</text><br/>)", escapeXml(S("LoadingHighScores")).c_str());
+        xml += strprintf(R"(<button icon="x.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="1sc">%s</button></div>)",
+                         CMD_CANCEL_GAME_START, escapeXml(S("OK")).c_str());
+        return xml;
+    }
+
+    void showHighScoresMessageBox()
+    {
+        cancelScrollGesture();
+        highScoresTeams = !connectionOptions.empty() && lobbyMode != LobbyMode::Selection;
+        netlink.request_high_scores();
+        highScoresXml = highScoresMessageXml();
+        highScoresMessageBoxPtr = std::make_shared<GameConfigMessageBox>(highScoresXml,
+            position.width * 0.05f, position.height * 0.05f, position.width * 0.9f);
+        highScoresMessageBoxPtr->setCommandClosePredicate([](const CMDPtr& command) {
+            return command->id == CMD_CANCEL_GAME_START;
+        });
+        addControl(highScoresMessageBoxPtr, PL_TOP | PL_OVERLAPPED);
+        recalcPositions();
+    }
+
+    void processHighScoresMessageBox()
+    {
+        // A game may start while a connected client is viewing the table.
+        if (lobbyMode == LobbyMode::ClientWaiting && netlink.is_game_started()) {
+            removePageControl(highScoresMessageBoxPtr, PL_TOP | PL_OVERLAPPED);
+            highScoresMessageBoxPtr.reset();
+            handOffGame();
+            return;
+        }
+        if (lobbyMode == LobbyMode::ClientWaiting && !netlink.is_connected()) {
+            removePageControl(highScoresMessageBoxPtr, PL_TOP | PL_OVERLAPPED);
+            highScoresMessageBoxPtr.reset();
+            showNetlinkError();
+            cancelLobby();
+            return;
+        }
+        const auto command = highScoresMessageBoxPtr->processCommands();
+        if (command && command->id == CMD_CANCEL_GAME_START) {
+            removePageControl(highScoresMessageBoxPtr, PL_TOP | PL_OVERLAPPED);
+            highScoresMessageBoxPtr.reset();
+            recalcPositions();
+            return;
+        }
+        if (command && command->id == CMD_HIGH_SCORES_PLAYERS) highScoresTeams = false;
+        if (command && command->id == CMD_HIGH_SCORES_TEAMS) highScoresTeams = true;
+        const auto xml = highScoresMessageXml();
+        if (xml != highScoresXml) {
+            highScoresXml = xml;
+            highScoresMessageBoxPtr->setXML(xml);
+            recalcPositions();
+        }
     }
 
     void applyConfigParams(const GameConfigParams& params)
@@ -517,10 +616,13 @@ private:
         removePageControl(gameConfigMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
         gameConfigMessageBoxPtr.reset();
         if (command->id == CMD_CONFIRM_GAME_CONFIG) {
+            clearDefaultHighScores();
             selectGameConfig(gameConfigs.add(name, currentConfigParams()));
             gameConfigs.save(netlink);
         } else if (command->id == CMD_CONFIRM_DELETE_GAME_CONFIG) {
             const auto removed = selectedGameConfig;
+            GameHighScoresStore(netlink).clear(removed);
+            clearDefaultHighScores();
             gameConfigs.configs.erase(std::remove_if(gameConfigs.configs.begin(), gameConfigs.configs.end(),
                 [&](const auto& config) { return config.id == removed; }), gameConfigs.configs.end());
             for (const auto* prefix : {"play.solo.", "play.multiplayer."}) {
@@ -708,22 +810,25 @@ private:
                 R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s</text>)",
                 escapeXml(S("PlayServer")).c_str()
             );
-
-            xml += strprintf(
-                R"(<br/><text margin-bottom="1.5sc" font="comicbd.ttf" height="2.5sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px" margin-bottom="1sc"></input>)",
-                escapeXml(S("EnterNickname")).c_str(),
-                escapeXml(playNickname).c_str()
-            );
         }
+
+        xml += strprintf(
+            R"(<br/><text margin-bottom="1.5sc" font="comicbd.ttf" height="2.5sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px" margin-bottom="1sc"></input>)",
+            escapeXml(S("EnterNickname")).c_str(),
+            escapeXml(playNickname).c_str()
+        );
 
         if ((command == CMD_START_SERVER) || (command == CMD_START_SOLO)) {
             xml += strprintf(
-                R"(<br/><select name="gameConfig" value="%s" bgcolor="239,255,239" width="60%%" height="2.5sc" margin-top="1sc" margin-bottom="1sc" padding="0.5sc"><option value="">%s</option>)",
+                R"(<br/><select name="gameConfig" value="%s" bgcolor="239,255,239" width="60%%" height="2.5sc" margin-top="1sc" margin-bottom="0.5sc" padding="0.5sc"><option value="">%s</option>)",
                 escapeXml(selectedGameConfig).c_str(), escapeXml(S("ChooseGameConfig")).c_str());
             for (const auto& config : gameConfigs.configs)
                 xml += strprintf(R"(<option value="%s">%s</option>)",
                     escapeXml(config.id).c_str(), escapeXml(config.name).c_str());
-            xml += "</select>" + gameConfigButtonsXml();
+            xml += "</select>" + gameConfigButtonsXml() + highScoresButtonXml();
+
+            xml += strprintf(R"(<br/><text font="comicbd.ttf" height="1.5sc" textcolor="120,120,120">(%s)</text>)", escapeXml(S("ScoreTableMsg")).c_str());
+
             std::vector<std::string> levelNames;
             boost::split(levelNames, S("Level"), boost::is_any_of("|"));
             xml += strprintf(R"(<br/><select name="level" value="%i" height="2.5sc" margin-top="1sc" margin-bottom="2sc" padding="0.5sc">)", playLevel);
@@ -774,30 +879,22 @@ private:
             xml += "</table>";
         }
 
-        if (command == CMD_START_SERVER) {
+        xml += strprintf(
+            R"(<br height="3sc"/><button default="true" icon="SoloGame.png" font="comicbd.ttf" cmd="%i" height="%isc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="%isc" padding="1sc" margin="2sc">%s</button></div>)",
+            command,
+            command == CMD_START_CLIENT ? 8 : 4,
+            escapeXml(S("IndividualPlay")).c_str(),
+            CMD_CANCEL_GAME_START,
+            command == CMD_START_CLIENT ? 8 : 4,
+            escapeXml(S("Cancel")).c_str()
+        );
 
-            xml += strprintf(
-                R"(<br height="3sc"/><button default="true" icon="SoloGame.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button></div>)",
-                command,
-                escapeXml(S("IndividualPlay")).c_str(),
-                CMD_CANCEL_GAME_START,
-                escapeXml(S("Cancel")).c_str()
-            );
+        if (command == CMD_START_SERVER) {
 
             const auto cancelPosition = xml.rfind("<button");
             xml.insert(cancelPosition, strprintf(
                 R"(<button icon="PlayServer.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
-        } else {
-
-            xml += strprintf(
-                R"(<br height="3sc"/><button default="true" icon="SoloGame.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
-                command,
-                escapeXml(S("IndividualPlay")).c_str(),
-                CMD_CANCEL_GAME_START,
-                escapeXml(S("Cancel")).c_str()
-            );
-
         }
 
         return xml;
@@ -812,36 +909,44 @@ private:
             position.width * 0.8f
         );
         playParamsDialogPtr->setCommandClosePredicate([](const CMDPtr& selectedCommand) {
-            return !isPlayRowCommand(selectedCommand->id) && !isGameConfigCommand(selectedCommand->id);
+            return !isPlayRowCommand(selectedCommand->id) && !isGameConfigCommand(selectedCommand->id) &&
+                selectedCommand->id != CMD_HIGH_SCORES;
         });
 
-        if (command != CMD_START_SOLO) {
-            playParamsDialogPtr->setCommandValidator(
-                [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
-                    return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
-                           !trim(messageBox.getInputValue("name")).empty();
-                }
-            );
-        }
+        playParamsDialogPtr->setCommandValidator(
+            [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
+                return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
+                       !trim(messageBox.getInputValue("name")).empty();
+            }
+        );
     }
 
     void processNicknameMessageBox()
     {
         const auto oldButtons = gameConfigButtonsXml();
+        const auto previousParams = currentConfigParams();
         bool changed = readPlayParams();
+        if (!(previousParams == currentConfigParams())) clearDefaultHighScores();
         const CMDPtr command = playParamsDialogPtr->processCommands();
         if (playParamsCommand != CMD_START_CLIENT) {
             const auto selected = playParamsDialogPtr->getInputValue("gameConfig");
             if (selected != selectedGameConfig) {
+                clearDefaultHighScores();
                 selectGameConfig(selected);
                 if (const auto* config = gameConfigs.find(selectedGameConfig)) applyConfigParams(config->params);
                 refreshPlayParamsDialog();
                 return;
             }
         }
+        if (command && command->id == CMD_HIGH_SCORES) {
+            showHighScoresMessageBox();
+            return;
+        }
         if (command && isGameConfigCommand(command->id)) {
             if (command->id == CMD_SAVE_GAME_CONFIG) {
                 if (auto* config = gameConfigs.find(selectedGameConfig)) {
+                    GameHighScoresStore(netlink).clear(config->id);
+                    clearDefaultHighScores();
                     config->params = currentConfigParams();
                     gameConfigs.save(netlink);
                 }
@@ -881,6 +986,7 @@ private:
                     }
                 }
             }
+            if (!(previousParams == currentConfigParams())) clearDefaultHighScores();
             if (changed || oldButtons != gameConfigButtonsXml()) refreshPlayParamsDialog();
             return;
         }
@@ -890,6 +996,7 @@ private:
         if (command->id == CMD_START_SOLO || command->id == CMD_START_SERVER ||
             command->id == CMD_START_TEAM_SERVER) {
             savePlayParams();
+            netlink.set_game_configuration(activeGameConfiguration());
         }
 
         removePageControl(playParamsDialogPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
@@ -900,7 +1007,8 @@ private:
             return;
         }
 
-        if (command->id != CMD_START_SOLO) syssettings.set("user_name", userName);
+        syssettings.set("user_name", userName);
+        syssettings.save();
         switch (command->id) {
             case CMD_START_SOLO:
                 handleGameCommand(CMD_START_SOLO);
@@ -961,6 +1069,7 @@ private:
             showNetlinkError();
             return;
         }
+        netlink.set_game_configuration(activeGameConfiguration());
 
         if (controlExists(titleBannerPtr, PL_TOP)) {
             removeControl(titleBannerPtr, PL_TOP);
@@ -1088,6 +1197,7 @@ private:
 
         connectedGameName = game.userName;
         connectionOptions = netlink.get_connection_options();
+        if (connectionOptions.empty()) netlink.request_high_scores();
         lobbyMode = connectionOptions.empty() ? LobbyMode::ClientWaiting : LobbyMode::ClientChoosing;
         addReplaceTitleBar(connectedGameName);
         replacePrimaryControl(createConnectedLobbyControl(), true);
@@ -1211,6 +1321,9 @@ private:
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr playParamsDialogPtr;
     RLXMLMessageBoxPtr gameConfigMessageBoxPtr;
+    RLXMLMessageBoxPtr highScoresMessageBoxPtr;
+    std::string highScoresXml;
+    bool highScoresTeams = false;
     GameConfigStore gameConfigs;
     std::string selectedGameConfig;
     bool deletingGameConfig = false;
