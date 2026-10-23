@@ -137,4 +137,24 @@ if(BUILD_TESTING)
     target_link_libraries(GameNetLinkTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
     add_test(NAME GameNetLinkTests COMMAND GameNetLinkTests)
     set_tests_properties(GameNetLinkTests PROPERTIES TIMEOUT 60)
+    add_executable(NetLinkLocalOptionsTests tests/NetLinkLocalOptionsTests.cpp template/helpers/NetLink.cpp)
+    target_link_libraries(NetLinkLocalOptionsTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
+    add_test(NAME NetLinkLocalOptionsTests COMMAND NetLinkLocalOptionsTests)
+    set_tests_properties(NetLinkLocalOptionsTests PROPERTIES TIMEOUT 30)
+    add_executable(PlayParamsDialogTests
+            tests/PlayParamsDialogTests.cpp
+            GameNetLink.cpp
+            template/helpers/helpers.cpp
+            template/helpers/FileLoader.cpp
+            template/helpers/crypttxt.cpp
+            template/helpers/NetLink.cpp
+            template/rlcontrols/RLListBrowser.cpp
+            template/rlcontrols/RLPage.cpp
+            template/rlcontrols/ScreenRenderer.cpp
+            template/winsrc/DeviceEnumerator.cpp
+    )
+    target_include_directories(PlayParamsDialogTests PRIVATE "${PROJECT_SOURCE_DIR}")
+    target_link_libraries(PlayParamsDialogTests PRIVATE raylib cryptopp::cryptopp boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
+    add_test(NAME PlayParamsDialogTests COMMAND PlayParamsDialogTests)
+    set_tests_properties(PlayParamsDialogTests PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 60)
 endif()

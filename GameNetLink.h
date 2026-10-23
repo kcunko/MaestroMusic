@@ -10,6 +10,7 @@
 // for embedding and integration tests. The application uses instance().
 class GameNetLink : public NetLink {
 public:
+    using NetLink::NetLink;
     using Clock = std::chrono::steady_clock;
     static GameNetLink& instance() { static GameNetLink link; return link; }
     ~GameNetLink() override;

@@ -23,6 +23,9 @@ ChooseTeam;Choose Team;Odaberi tim
 ConnectingTo;Connecting to;Spajam se na
 WaitingForGameStart;Waiting for game start...;Čekam pokretanje igre...
 Tasks;tasks;zadataka
+AllVariants;All variants;Sve varijante
+Variant;Variant;Varijanta
+TaskCount;Number of tasks;Broj zadataka
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.

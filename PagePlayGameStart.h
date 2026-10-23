@@ -2,10 +2,12 @@
 
 #include <algorithm>
 #include <chrono>
+#include <charconv>
 #include <cctype>
 #include <functional>
 #include <map>
 #include <memory>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -357,18 +359,209 @@ private:
         return std::make_shared<RLXMLControl>(xml);
     }
 
-    void showPlayParamsDialog(CmdID command)
+    struct PlayFormulaVariant {
+        std::string id;
+        std::string label;
+    };
+
+    struct PlayVariantRow {
+        int id;
+        std::string variant;
+        std::string count;
+    };
+
+    struct PlayFormulaGroup {
+        std::string id;
+        std::string label;
+        std::vector<PlayFormulaVariant> variants;
+        bool checked = true;
+        std::vector<PlayVariantRow> rows;
+    };
+
+    static constexpr int PlayAddCommandBase = 3000;
+    static constexpr int PlayRemoveCommandBase = 4000;
+
+    static bool isPlayRowCommand(int command)
     {
-        std::string xml = strprintf(
-            R"(<div vscrollbar="true" align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
-            escapeXml(S("EnterNickname")).c_str(),
-            escapeXml(syssettings.getStr("user_name")).c_str()
-        );
+        return command >= PlayAddCommandBase;
+    }
+
+    static int playTaskCount(const std::string& text)
+    {
+        const auto value = trim(text);
+        int count = 0;
+        const auto result = std::from_chars(value.data(), value.data() + value.size(), count);
+        return result.ec == std::errc() && result.ptr == value.data() + value.size() && count > 0 ? count : 0;
+    }
+
+    static std::string playFieldName(const PlayFormulaGroup& group, const PlayVariantRow& row,
+                                     const std::string& suffix)
+    {
+        return group.id + suffix + (row.id == group.rows.front().id ? "" : std::to_string(row.id));
+    }
+
+    static void normalizePlayRows(PlayFormulaGroup& group)
+    {
+        if (group.rows.front().variant == "AllVariants") {
+            group.rows.resize(1);
+            return;
+        }
+        std::set<std::string> used;
+        auto row = group.rows.begin();
+        while (row != group.rows.end()) {
+            const bool known = std::any_of(group.variants.begin(), group.variants.end(),
+                [&](const auto& variant) { return variant.id == row->variant; });
+            if (!known || !used.insert(row->variant).second) row = group.rows.erase(row);
+            else ++row;
+        }
+    }
+
+    void loadPlayParams(CmdID command)
+    {
+        playParamsCommand = command;
+        playNickname = syssettings.getStr("user_name");
+        playLevel = 0;
+        nextPlayRowId = 0;
+        playProfilePrefix = command == CMD_START_SOLO ? "play.solo." : "play.multiplayer.";
+        playFormulaGroups = command == CMD_START_CLIENT ? std::vector<PlayFormulaGroup>{} : collectPlayFormulaGroups();
+        const bool saved = netlink.get_local_int_option(playProfilePrefix + "saved") != 0;
+        if (saved) playLevel = std::clamp(netlink.get_local_int_option(playProfilePrefix + "level"), 0, 3);
+        for (auto& group : playFormulaGroups) {
+            const auto prefix = playProfilePrefix + group.id + ".";
+            const int count = saved ? netlink.get_local_int_option(prefix + "rows") : 0;
+            if (count > 0) {
+                group.checked = netlink.get_local_int_option(prefix + "enabled") != 0;
+                for (int i = 0; i < std::min(count, static_cast<int>(group.variants.size())); ++i) {
+                    const auto key = prefix + std::to_string(i) + ".";
+                    const auto selected = netlink.get_local_string_option(key + "variant");
+                    const bool known = (i == 0 && selected == "AllVariants") ||
+                        std::any_of(group.variants.begin(), group.variants.end(),
+                            [&](const auto& variant) { return variant.id == selected; });
+                    if (known) group.rows.push_back({nextPlayRowId++, selected,
+                        std::to_string(std::max(0, netlink.get_local_int_option(key + "count")))});
+                }
+            }
+            if (group.rows.empty()) group.rows.push_back({nextPlayRowId++, "AllVariants", "1"});
+            normalizePlayRows(group);
+        }
+    }
+
+    bool readPlayParams()
+    {
+        playNickname = playParamsDialogPtr->getInputValue("name");
+        if (!playFormulaGroups.empty())
+            playLevel = std::clamp(std::atoi(playParamsDialogPtr->getInputValue("level").c_str()), 0, 3);
+        bool changed = false;
+        for (auto& group : playFormulaGroups) {
+            const bool checked = playParamsDialogPtr->getInputValue(group.id) == "true";
+            changed |= checked != group.checked;
+            group.checked = checked;
+            for (auto& row : group.rows) {
+                const auto selected = playParamsDialogPtr->getInputValue(playFieldName(group, row, "Variant"));
+                changed |= selected != row.variant;
+                row.variant = selected;
+                row.count = playParamsDialogPtr->getInputValue(playFieldName(group, row, "Count"));
+            }
+            normalizePlayRows(group);
+        }
+        return changed;
+    }
+
+    void savePlayParams()
+    {
+        netlink.set_local_option(playProfilePrefix + "saved", 1);
+        netlink.set_local_option(playProfilePrefix + "level", playLevel);
+        netlink.set_local_option("level", playLevel);
+        std::map<std::string, int> previousOptions;
+        netlink.get_local_int_options(previousOptions);
+        for (const auto& option : previousOptions)
+            if (!option.first.empty() && option.first.front() == '#') netlink.set_local_option(option.first, 0);
+        for (const auto& group : playFormulaGroups) {
+            const auto prefix = playProfilePrefix + group.id + ".";
+            const int oldRows = netlink.get_local_int_option(prefix + "rows");
+            netlink.set_local_option(prefix + "enabled", group.checked ? 1 : 0);
+            netlink.set_local_option(prefix + "rows", static_cast<int>(group.rows.size()));
+            for (std::size_t i = 0; i < group.rows.size(); ++i) {
+                const auto& row = group.rows[i];
+                const int count = playTaskCount(row.count);
+                const auto key = prefix + std::to_string(i) + ".";
+                netlink.set_local_option(key + "variant", row.variant);
+                netlink.set_local_option(key + "count", count);
+                if (group.checked) for (const auto& variant : group.variants)
+                    if (row.variant == "AllVariants" || row.variant == variant.id)
+                        netlink.set_local_option("#" + variant.id, count);
+            }
+            // Keep stale rows inert; the persisted row count defines the profile.
+            for (int i = static_cast<int>(group.rows.size()); i < std::min(oldRows, static_cast<int>(group.variants.size())); ++i) {
+                const auto key = prefix + std::to_string(i) + ".";
+                netlink.set_local_option(key + "variant", std::string{});
+                netlink.set_local_option(key + "count", 0);
+            }
+        }
+    }
+
+    static std::vector<PlayFormulaGroup> collectPlayFormulaGroups()
+    {
+        std::vector<std::string> titles;
+        stringmanager.getIdsContainingToken("Title", titles);
+        std::map<std::string, PlayFormulaGroup> groups;
+        for (const auto& token : titles) {
+            const std::size_t suffix = token.rfind("Title");
+            if (suffix == std::string::npos || suffix + 5 != token.size()) continue;
+            const std::string variant = token.substr(0, suffix);
+            if (variant.size() <= 3 || variant[0] != 'M') continue;
+
+            std::string title = S(token);
+            // Formula titles currently only have Croatian translations.
+            if (title.empty()) title = SL(token, "HR");
+            if (title.empty()) title = variant;
+            const auto separator = title.find(" - ");
+            auto& group = groups[variant.substr(0, 3)];
+            group.id = variant.substr(0, 3);
+            if (group.label.empty()) group.label = title.substr(0, separator);
+            const std::string label = separator == std::string::npos ? title : title.substr(separator + 3);
+            if (variant == "M0202") {
+                for (int index = 0; index < 10; ++index) {
+                    std::string baseLabel = label;
+                    boost::replace_all(baseLabel, "{base}", std::to_string(math_task_base_for_index(index)));
+                    group.variants.push_back({strprintf("M0202%02i", index), baseLabel});
+                }
+            } else {
+                group.variants.push_back({variant, label});
+            }
+        }
+        std::vector<PlayFormulaGroup> result;
+        for (auto& entry : groups) result.push_back(std::move(entry.second));
+        return result;
+    }
+
+    std::string playParamsXml() const {
+        const auto command = playParamsCommand;
+        std::string xml = R"(<div vscrollbar="true" align="center" padding="20px" bgcolor="239,239,255">)";
+
+        if (command == CMD_START_SOLO) {
+            xml += strprintf(
+                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text>)",
+                escapeXml(S("Solo")).c_str()
+            );
+        } else {
+
+            xml += strprintf(
+                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text>)",
+                escapeXml(S("PlayServer")).c_str()
+            );
+
+            xml += strprintf(
+                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="2.5sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
+                escapeXml(S("EnterNickname")).c_str(),
+                escapeXml(playNickname).c_str()
+            );
+        }
 
         if ((command == CMD_START_SERVER) || (command == CMD_START_SOLO)) {
             std::vector<std::string> levelNames;
             boost::split(levelNames, S("Level"), boost::is_any_of("|"));
-            xml += R"(<br height="3sc"/><select name="level" value="0" height="2.5sc" margin-top="2sc" margin-bottom="1sc" padding="0.5sc">)";
+            xml += strprintf(R"(<br/><select name="level" value="%i" height="2.5sc" margin-top="1sc" margin-bottom="1sc" padding="0.5sc">)", playLevel);
             int pos = 0;
             for (auto & name : levelNames) {
                 xml += strprintf(R"(<option value="%i">%s</option>)", pos, escapeXml(name).c_str());
@@ -376,16 +569,48 @@ private:
             }
             xml += "</select><br/>";
 
-            std::vector<std::string> tlist;
-            stringmanager.getIdsContainingToken("Title", tlist);
-            for (auto & token : tlist) {
-                std::string name = token.substr(0, 5);
-                xml += strprintf(R"(<br/><checkbox font="comicbd.ttf" name="%s" height="2sc" padding="0.5sc" value="true">%s,</checkbox><input name="%sCount" value="1" height="2sc" bgcolor="255,255,255" padding="0.5sc"></input><text value="1" height="2sc" padding="0.5sc">%s</text>)", token.c_str(), S(token).c_str(), name.c_str(), S("Tasks").c_str());
+            xml += R"(<table width="100%" align="left"><tr bgcolor="white" align="left">)";
+            for (const auto& heading : {"Formula", "Variant", "TaskCount"}) {
+                xml += strprintf(R"(<td align="left" padding="0.5sc"><text height="2.5sc">%s</text></td>)",
+                                 escapeXml(S(heading)).c_str());
             }
+            xml += "</tr>";
+            for (std::size_t groupIndex = 0; groupIndex < playFormulaGroups.size(); ++groupIndex) {
+                const auto& group = playFormulaGroups[groupIndex];
+                std::set<std::string> used;
+                for (std::size_t i = 0; i < group.rows.size(); ++i) {
+                    const auto& row = group.rows[i];
+                    xml += R"(<tr><td align="left" padding="0.5sc">)";
+                    if (i == 0) xml += strprintf(
+                        R"(<checkbox font="comicbd.ttf" name="%s" height="2sc" padding="0.5sc" value="%s">%s</checkbox>)",
+                        group.id.c_str(), group.checked ? "true" : "false", escapeXml(group.label).c_str());
+                    xml += strprintf(R"(</td><td align="left" padding="0.5sc"><select name="%s" value="%s" height="2sc" padding="0.5sc">)",
+                        playFieldName(group, row, "Variant").c_str(), escapeXml(row.variant).c_str());
+                    if (i == 0) xml += R"(<option value="AllVariants">AllVariants</option>)";
+                    for (const auto& variant : group.variants) {
+                        if (used.count(variant.id)) continue;
+                        xml += strprintf(R"(<option value="%s">%s</option>)",
+                            escapeXml(variant.id).c_str(), escapeXml(variant.label).c_str());
+                    }
+                    xml += "</select>";
+                    used.insert(row.variant);
+                    if (group.checked && group.rows.front().variant != "AllVariants" &&
+                        i + 1 == group.rows.size() && group.rows.size() < group.variants.size())
+                        xml += strprintf(R"(<button name="%sAdd" cmd="%i" height="4sc" padding="0.5sc" margin-left="0.5sc">+</button>)",
+                            group.id.c_str(), PlayAddCommandBase + static_cast<int>(groupIndex));
+                    if (i > 0) xml += strprintf(
+                        R"(<button name="%sRemove%i" icon="trash-bin.png" cmd="%i" height="3sc" padding="0.25sc" margin-left="0.5sc"/>)",
+                        group.id.c_str(), row.id, PlayRemoveCommandBase + row.id);
+                    xml += strprintf(
+                        R"(</td><td align="left" padding="0.5sc"><input name="%s" value="%s" width="8sc" height="2sc" bgcolor="white" padding="0.5sc"/></td></tr>)",
+                        playFieldName(group, row, "Count").c_str(), escapeXml(row.count).c_str());
+                }
+            }
+            xml += "</table>";
         }
 
         xml += strprintf(
-            R"(<br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
+            R"(<br height="3sc"/><button default="true" icon="thick.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
             command,
             escapeXml(S(command == CMD_START_SERVER ? "IndividualPlay" : "OK")).c_str(),
             CMD_CANCEL_GAME_START,
@@ -395,48 +620,81 @@ private:
         if (command == CMD_START_SERVER) {
             const auto cancelPosition = xml.rfind("<button");
             xml.insert(cancelPosition, strprintf(
-                R"(<button font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button>)",
+                R"(<button icon="thick.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
         }
 
+        return xml;
+    }
+
+    void showPlayParamsDialog(CmdID command) {
+        loadPlayParams(command);
         playParamsDialogPtr = addXMLMessageBox(
-            xml,
+            playParamsXml(),
             position.width * 0.1f,
             position.height * 0.05f,
             position.width * 0.8f
         );
-        playParamsDialogPtr->setCommandValidator(
-            [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
-                return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
-                       !trim(messageBox.getInputValue("name")).empty();
-            }
-        );
+        playParamsDialogPtr->setCommandClosePredicate([](const CMDPtr& selectedCommand) {
+            return !isPlayRowCommand(selectedCommand->id);
+        });
+
+        if (command != CMD_START_SOLO) {
+            playParamsDialogPtr->setCommandValidator(
+                [command](const CMDPtr& selectedCommand, const RLXMLMessageBox& messageBox) {
+                    return (selectedCommand->id != command && selectedCommand->id != CMD_START_TEAM_SERVER) ||
+                           !trim(messageBox.getInputValue("name")).empty();
+                }
+            );
+        }
     }
 
     void processNicknameMessageBox()
     {
+        bool changed = readPlayParams();
         const CMDPtr command = playParamsDialogPtr->processCommands();
-        if (!command) {
+        if (!command || isPlayRowCommand(command->id)) {
+            if (command) {
+                if (command->id < PlayRemoveCommandBase) {
+                    const auto groupIndex = static_cast<std::size_t>(command->id - PlayAddCommandBase);
+                    if (groupIndex < playFormulaGroups.size()) {
+                        auto& group = playFormulaGroups[groupIndex];
+                        if (group.checked && group.rows.front().variant != "AllVariants") {
+                            const auto available = std::find_if(group.variants.begin(), group.variants.end(),
+                                [&](const auto& variant) {
+                                    return std::none_of(group.rows.begin(), group.rows.end(),
+                                        [&](const auto& row) { return row.variant == variant.id; });
+                                });
+                            if (available != group.variants.end()) {
+                                group.rows.push_back({nextPlayRowId++, available->id, "1"});
+                                changed = true;
+                            }
+                        }
+                    }
+                } else {
+                    for (auto& group : playFormulaGroups) {
+                        const auto row = std::find_if(group.rows.begin() + 1, group.rows.end(),
+                            [&](const auto& row) { return row.id == command->id - PlayRemoveCommandBase; });
+                        if (row != group.rows.end()) {
+                            group.rows.erase(row);
+                            changed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            if (changed) {
+                playParamsDialogPtr->setXML(playParamsXml());
+                recalcPositions();
+            }
             return;
         }
 
-        const std::string userName = trim(playParamsDialogPtr->getInputValue("name"));
+        const std::string userName = trim(playNickname);
 
-        // level
-        int level = std::atoi(playParamsDialogPtr->getInputValue("level").c_str());
-        netlink.set_local_option("level", level);
-
-        // functions
-        std::vector<std::string> tlist;
-        stringmanager.getIdsContainingToken("Title", tlist);
-        for (auto & token : tlist) {
-            std::string name = token.substr(0, 5);
-            int count = 0;
-            if (playParamsDialogPtr->getInputValue(token.c_str()) == "true") {
-                count = std::atoi(playParamsDialogPtr->getInputValue(name + "Count").c_str());
-            }
-            const std::string savename = "#" + name;
-            netlink.set_local_option(savename.c_str(), std::max(0, count));
+        if (command->id == CMD_START_SOLO || command->id == CMD_START_SERVER ||
+            command->id == CMD_START_TEAM_SERVER) {
+            savePlayParams();
         }
 
         removePageControl(playParamsDialogPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
@@ -447,7 +705,7 @@ private:
             return;
         }
 
-        syssettings.set("user_name", userName);
+        if (command->id != CMD_START_SOLO) syssettings.set("user_name", userName);
         switch (command->id) {
             case CMD_START_SOLO:
                 handleGameCommand(CMD_START_SOLO);
@@ -757,6 +1015,12 @@ private:
         RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr playParamsDialogPtr;
+    std::vector<PlayFormulaGroup> playFormulaGroups;
+    CmdID playParamsCommand = CMD_START_SOLO;
+    std::string playProfilePrefix;
+    std::string playNickname;
+    int playLevel = 0;
+    int nextPlayRowId = 0;
     RLXMLMessageBoxPtr teamCountMessageBoxPtr;
     RLXMLControlPtr statusBarPtr;
 
