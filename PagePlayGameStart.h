@@ -1,4 +1,5 @@
 #pragma once
+#pragma once
 
 #include <algorithm>
 #include <chrono>
@@ -15,6 +16,7 @@
 #include <vector>
 
 #include "GameNetLink.h"
+#include "GameConfig.h"
 #include "RLEffect.h"
 #include "RLGridItem.h"
 #include "RLPage.h"
@@ -87,6 +89,10 @@ public:
 
     CMDPtr processCommands() override
     {
+        if (gameConfigMessageBoxPtr) {
+            processGameConfigMessageBox();
+            return nullptr;
+        }
         if (teamCountMessageBoxPtr) {
             processTeamCountMessageBox();
             return nullptr;
@@ -148,6 +154,31 @@ public:
     }
 
 private:
+
+    // RLPage routes overlay events from the last control first. Capture them here
+    // so the parameters dialog remains visible but cannot receive modal input.
+    class GameConfigMessageBox : public RLXMLMessageBox {
+    public:
+        using RLXMLMessageBox::RLXMLMessageBox;
+        bool processOverlayGesture(gestureDataPtr gesture, r::Vector2 offset) override {
+            if (!RLXMLMessageBox::processOverlayGesture(gesture, offset))
+                RLXMLMessageBox::processContentGesture(gesture, offset);
+            return true;
+        }
+        bool processOverlayInput(const RLInputData& input) override {
+            if (input.cancel) {
+                const auto button = getXMLControl()->getDrawItemByCommand(CMD_CANCEL_GAME_START);
+                cmdmanager.add(button->paramsPtr->cmdPtr);
+            } else {
+                RLXMLMessageBox::processInput(input);
+            }
+            return true;
+        }
+        bool processOverlayMouseWheel(float delta, r::Vector2 mouse, r::Vector2 offset) override {
+            getXMLControl()->processMouseWheel(delta, mouse, getContentScreenOffset(offset));
+            return true;
+        }
+    };
 
     enum class LobbyMode {
         Selection,
@@ -220,7 +251,7 @@ private:
         int result = 0;
         for (const char digit : count) {
             result = result * 10 + digit - '0';
-            if (result > 5) return 0;
+            if (result > 20) return 0;
         }
         return result >= 1 ? result : 0;
     }
@@ -307,7 +338,7 @@ private:
         }
 
         xml += strprintf(
-            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
+            R"(<button icon="x.png" padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -323,7 +354,7 @@ private:
 
         for (std::size_t index = 0; index < discoveredGames.size(); ++index) {
             xml += strprintf(
-                R"(<text padding="2sc" margin-right="2sc" margin-top="1sc" icon="planck.png" align="center" height="4sc" bgcolor="255,255,255">%s</text><button padding="0.5sc" align="center" icon="PlayClient.png" cmd="%i" height="6sc">%s</button><br height="2sc"/>)",
+                R"(<text padding="2sc" margin-right="2sc" margin-top="1sc" icon="planck.png" align="center" height="4sc" bgcolor="255,255,255">%s</text><button padding="0.5sc" align="center" icon="PlayClient.png" cmd="%i" height="8sc">%s</button><br height="2sc"/>)",
                 escapeXml(discoveredGames[index].userName).c_str(),
                 ConnectGameCommandBase + static_cast<int>(index),
                 escapeXml(S("Start")).c_str()
@@ -331,7 +362,7 @@ private:
         }
 
         xml += strprintf(
-            R"(<button padding="2sc" margin-top="3sc"font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+            R"(<button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="8sc">%s</button></div>)",
             CMD_CANCEL_GAME_START,
             escapeXml(S("Cancel")).c_str()
         );
@@ -354,7 +385,7 @@ private:
                              escapeXml(S("WaitingForGameStart")).c_str());
             xml += usersXml(users);
         }
-        xml += strprintf(R"(<br/><button padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
+        xml += strprintf(R"(<br/><button icon="x.png"  padding="2sc" margin-top="3sc" font="comicbd.ttf" cmd="%i" height="10sc">%s</button></div>)",
                          CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
         return std::make_shared<RLXMLControl>(xml);
     }
@@ -384,6 +415,122 @@ private:
     static bool isPlayRowCommand(int command)
     {
         return command >= PlayAddCommandBase;
+    }
+
+    static bool isGameConfigCommand(int command)
+    {
+        return command == CMD_ADD_GAME_CONFIG || command == CMD_SAVE_GAME_CONFIG ||
+            command == CMD_DELETE_GAME_CONFIG;
+    }
+
+    GameConfigParams currentConfigParams() const
+    {
+        GameConfigParams params;
+        params.level = playLevel;
+        for (const auto& group : playFormulaGroups) {
+            GameConfigGroup saved{group.id, group.checked, {}};
+            for (const auto& row : group.rows)
+                saved.rows.push_back({row.variant, playTaskCount(row.count)});
+            params.groups.push_back(std::move(saved));
+        }
+        return params;
+    }
+
+    void applyConfigParams(const GameConfigParams& params)
+    {
+        playLevel = params.level;
+        for (auto& group : playFormulaGroups) {
+            const auto saved = std::find_if(params.groups.begin(), params.groups.end(),
+                [&](const auto& item) { return item.id == group.id; });
+            group.checked = saved != params.groups.end() && saved->enabled;
+            group.rows.clear();
+            if (saved != params.groups.end()) for (const auto& row : saved->rows) {
+                const bool known = (group.rows.empty() && row.variant == "AllVariants") ||
+                    std::any_of(group.variants.begin(), group.variants.end(),
+                        [&](const auto& variant) { return variant.id == row.variant; });
+                if (known) group.rows.push_back({nextPlayRowId++, row.variant, std::to_string(row.count)});
+            }
+            if (group.rows.empty()) group.rows.push_back({nextPlayRowId++, "AllVariants", "1"});
+            normalizePlayRows(group);
+        }
+    }
+
+    void selectGameConfig(const std::string& id)
+    {
+        selectedGameConfig = gameConfigs.find(id) ? id : std::string{};
+        netlink.set_local_option(playProfilePrefix + "config_id", selectedGameConfig);
+    }
+
+    std::string gameConfigButtonsXml() const
+    {
+        const auto params = currentConfigParams();
+        const bool alreadySaved = std::any_of(gameConfigs.configs.begin(), gameConfigs.configs.end(),
+            [&](const auto& config) { return config.params == params; });
+        std::string xml;
+        if (!alreadySaved) xml += strprintf(
+            R"(<button name="configAdd" font="comicbd.ttf"  cmd="%i" height="3sc" padding="0.5sc" margin-left="0.5sc">+</button>)",
+            CMD_ADD_GAME_CONFIG);
+        if (const auto* config = gameConfigs.find(selectedGameConfig)) {
+            const bool dirty = !(config->params == params);
+            xml += strprintf(
+                R"(<button name="configAction" font="comicbd.ttf"  icon="%s" cmd="%i" height="3sc" padding="0.5sc" margin-left="0.5sc"/>)",
+                dirty ? "TickList.png" : "trash-bin.png", dirty ? CMD_SAVE_GAME_CONFIG : CMD_DELETE_GAME_CONFIG);
+        }
+        return xml;
+    }
+
+    void refreshPlayParamsDialog()
+    {
+        playParamsDialogPtr->setXML(playParamsXml());
+        recalcPositions();
+    }
+
+    void showGameConfigMessageBox(bool deleting)
+    {
+        cancelScrollGesture();
+        deletingGameConfig = deleting;
+        std::string xml = strprintf(
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s</text><br height="3sc"/>)",
+            escapeXml(S(deleting ? "AreYouSure" : "EnterGameConfigName")).c_str());
+        if (!deleting) xml += R"(<input name="configName" value="" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"/><br height="3sc"/>)";
+        xml += strprintf(
+            R"(<button default="true" font="comicbd.ttf" cmd="%i" height="4sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="4sc" padding="2sc" margin="2sc">%s</button></div>)",
+            deleting ? CMD_CONFIRM_DELETE_GAME_CONFIG : CMD_CONFIRM_GAME_CONFIG,
+            escapeXml(S("OK")).c_str(), CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
+        gameConfigMessageBoxPtr = std::make_shared<GameConfigMessageBox>(xml,
+            position.width * 0.1f, position.height * 0.2f, position.width * 0.8f);
+        addControl(gameConfigMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
+        gameConfigMessageBoxPtr->setCommandValidator([this](const CMDPtr& command, const RLXMLMessageBox& box) {
+            const auto name = trim(box.getInputValue("configName"));
+            return command->id != CMD_CONFIRM_GAME_CONFIG || (!name.empty() && !gameConfigs.hasName(name));
+        });
+        if (!deleting) gameConfigMessageBoxPtr->getXMLControl()->setButtonEnabled(CMD_CONFIRM_GAME_CONFIG, false);
+    }
+
+    void processGameConfigMessageBox()
+    {
+        const auto name = trim(gameConfigMessageBoxPtr->getInputValue("configName"));
+        if (!deletingGameConfig) gameConfigMessageBoxPtr->getXMLControl()->setButtonEnabled(
+            CMD_CONFIRM_GAME_CONFIG, !name.empty() && !gameConfigs.hasName(name));
+        const auto command = gameConfigMessageBoxPtr->processCommands();
+        if (!command) return;
+        removePageControl(gameConfigMessageBoxPtr, RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED);
+        gameConfigMessageBoxPtr.reset();
+        if (command->id == CMD_CONFIRM_GAME_CONFIG) {
+            selectGameConfig(gameConfigs.add(name, currentConfigParams()));
+            gameConfigs.save(netlink);
+        } else if (command->id == CMD_CONFIRM_DELETE_GAME_CONFIG) {
+            const auto removed = selectedGameConfig;
+            gameConfigs.configs.erase(std::remove_if(gameConfigs.configs.begin(), gameConfigs.configs.end(),
+                [&](const auto& config) { return config.id == removed; }), gameConfigs.configs.end());
+            for (const auto* prefix : {"play.solo.", "play.multiplayer."}) {
+                const auto key = std::string(prefix) + "config_id";
+                if (netlink.get_local_string_option(key) == removed) netlink.set_local_option(key, std::string{});
+            }
+            selectedGameConfig.clear();
+            gameConfigs.save(netlink);
+        }
+        refreshPlayParamsDialog();
     }
 
     static int playTaskCount(const std::string& text)
@@ -443,6 +590,17 @@ private:
             }
             if (group.rows.empty()) group.rows.push_back({nextPlayRowId++, "AllVariants", "1"});
             normalizePlayRows(group);
+        }
+        gameConfigs.load(netlink);
+        selectedGameConfig.clear();
+        if (command != CMD_START_CLIENT) {
+            const auto id = netlink.get_local_string_option(playProfilePrefix + "config_id");
+            if (const auto* config = gameConfigs.find(id)) {
+                selectedGameConfig = id;
+                applyConfigParams(config->params);
+            } else if (!id.empty()) {
+                selectGameConfig({});
+            }
         }
     }
 
@@ -541,27 +699,34 @@ private:
 
         if (command == CMD_START_SOLO) {
             xml += strprintf(
-                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text>)",
+                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s</text>)",
                 escapeXml(S("Solo")).c_str()
             );
         } else {
 
             xml += strprintf(
-                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text>)",
+                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s</text>)",
                 escapeXml(S("PlayServer")).c_str()
             );
 
             xml += strprintf(
-                R"(<text margin-bottom="1.5sc" font="comicbd.ttf" height="2.5sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input>)",
+                R"(<br/><text margin-bottom="1.5sc" font="comicbd.ttf" height="2.5sc">%s:</text><br height="3sc"/><input name="name" value="%s" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px" margin-bottom="1sc"></input>)",
                 escapeXml(S("EnterNickname")).c_str(),
                 escapeXml(playNickname).c_str()
             );
         }
 
         if ((command == CMD_START_SERVER) || (command == CMD_START_SOLO)) {
+            xml += strprintf(
+                R"(<br/><select name="gameConfig" value="%s" bgcolor="239,255,239" width="60%%" height="2.5sc" margin-top="1sc" margin-bottom="1sc" padding="0.5sc"><option value="">%s</option>)",
+                escapeXml(selectedGameConfig).c_str(), escapeXml(S("ChooseGameConfig")).c_str());
+            for (const auto& config : gameConfigs.configs)
+                xml += strprintf(R"(<option value="%s">%s</option>)",
+                    escapeXml(config.id).c_str(), escapeXml(config.name).c_str());
+            xml += "</select>" + gameConfigButtonsXml();
             std::vector<std::string> levelNames;
             boost::split(levelNames, S("Level"), boost::is_any_of("|"));
-            xml += strprintf(R"(<br/><select name="level" value="%i" height="2.5sc" margin-top="1sc" margin-bottom="1sc" padding="0.5sc">)", playLevel);
+            xml += strprintf(R"(<br/><select name="level" value="%i" height="2.5sc" margin-top="1sc" margin-bottom="2sc" padding="0.5sc">)", playLevel);
             int pos = 0;
             for (auto & name : levelNames) {
                 xml += strprintf(R"(<option value="%i">%s</option>)", pos, escapeXml(name).c_str());
@@ -609,19 +774,30 @@ private:
             xml += "</table>";
         }
 
-        xml += strprintf(
-            R"(<br height="3sc"/><button default="true" icon="thick.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
-            command,
-            escapeXml(S(command == CMD_START_SERVER ? "IndividualPlay" : "OK")).c_str(),
-            CMD_CANCEL_GAME_START,
-            escapeXml(S("Cancel")).c_str()
-        );
-
         if (command == CMD_START_SERVER) {
+
+            xml += strprintf(
+                R"(<br height="3sc"/><button default="true" icon="SoloGame.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button></div>)",
+                command,
+                escapeXml(S("IndividualPlay")).c_str(),
+                CMD_CANCEL_GAME_START,
+                escapeXml(S("Cancel")).c_str()
+            );
+
             const auto cancelPosition = xml.rfind("<button");
             xml.insert(cancelPosition, strprintf(
-                R"(<button icon="thick.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button>)",
+                R"(<button icon="PlayServer.png" font="comicbd.ttf" cmd="%i" height="4sc" padding="1sc" margin="2sc">%s</button>)",
                 CMD_START_TEAM_SERVER, escapeXml(S("TeamPlay")).c_str()));
+        } else {
+
+            xml += strprintf(
+                R"(<br height="3sc"/><button default="true" icon="SoloGame.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button><button icon="x.png" font="comicbd.ttf" cmd="%i" height="8sc" padding="1sc" margin="2sc">%s</button></div>)",
+                command,
+                escapeXml(S("IndividualPlay")).c_str(),
+                CMD_CANCEL_GAME_START,
+                escapeXml(S("Cancel")).c_str()
+            );
+
         }
 
         return xml;
@@ -636,7 +812,7 @@ private:
             position.width * 0.8f
         );
         playParamsDialogPtr->setCommandClosePredicate([](const CMDPtr& selectedCommand) {
-            return !isPlayRowCommand(selectedCommand->id);
+            return !isPlayRowCommand(selectedCommand->id) && !isGameConfigCommand(selectedCommand->id);
         });
 
         if (command != CMD_START_SOLO) {
@@ -651,8 +827,30 @@ private:
 
     void processNicknameMessageBox()
     {
+        const auto oldButtons = gameConfigButtonsXml();
         bool changed = readPlayParams();
         const CMDPtr command = playParamsDialogPtr->processCommands();
+        if (playParamsCommand != CMD_START_CLIENT) {
+            const auto selected = playParamsDialogPtr->getInputValue("gameConfig");
+            if (selected != selectedGameConfig) {
+                selectGameConfig(selected);
+                if (const auto* config = gameConfigs.find(selectedGameConfig)) applyConfigParams(config->params);
+                refreshPlayParamsDialog();
+                return;
+            }
+        }
+        if (command && isGameConfigCommand(command->id)) {
+            if (command->id == CMD_SAVE_GAME_CONFIG) {
+                if (auto* config = gameConfigs.find(selectedGameConfig)) {
+                    config->params = currentConfigParams();
+                    gameConfigs.save(netlink);
+                }
+                refreshPlayParamsDialog();
+            } else {
+                showGameConfigMessageBox(command->id == CMD_DELETE_GAME_CONFIG);
+            }
+            return;
+        }
         if (!command || isPlayRowCommand(command->id)) {
             if (command) {
                 if (command->id < PlayRemoveCommandBase) {
@@ -683,10 +881,7 @@ private:
                     }
                 }
             }
-            if (changed) {
-                playParamsDialogPtr->setXML(playParamsXml());
-                recalcPositions();
-            }
+            if (changed || oldButtons != gameConfigButtonsXml()) refreshPlayParamsDialog();
             return;
         }
 
@@ -729,7 +924,7 @@ private:
     void showTeamCountMessageBox()
     {
         const std::string xml = strprintf(
-            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="teamcount" value="2" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button><button font="comicbd.ttf" cmd="%i" height="8sc" padding="2sc" margin="2sc">%s</button></div>)",
+            R"(<div align="center" padding="20px" bgcolor="239,239,255"><text margin-bottom="1.5sc" font="comicbd.ttf" height="4sc">%s:</text><br height="3sc"/><input name="teamcount" value="2" icon="planck.png" font="comicbd.ttf" height="4sc" width="90sc" padding="8px"></input><br height="3sc"/><button default="true" font="comicbd.ttf" cmd="%i" icon="PlayServer.png" height="8sc" padding="0.5sc" margin="2sc">%s</button><button font="comicbd.ttf" icon="x.png" cmd="%i" height="8sc" padding="0.5sc" margin="2sc">%s</button></div>)",
             escapeXml(S("EnterTeamCount")).c_str(), CMD_CONFIRM_TEAM_COUNT,
             escapeXml(S("TeamPlay")).c_str(), CMD_CANCEL_GAME_START, escapeXml(S("Cancel")).c_str());
         teamCountMessageBoxPtr = addXMLMessageBox(xml, position.width * 0.1f, position.height * 0.2f, position.width * 0.8f);
@@ -1015,6 +1210,10 @@ private:
         RLXMLControlPtr gameTitleBannerPtr;
     RLBaseControlPtr primaryControlPtr;
     RLXMLMessageBoxPtr playParamsDialogPtr;
+    RLXMLMessageBoxPtr gameConfigMessageBoxPtr;
+    GameConfigStore gameConfigs;
+    std::string selectedGameConfig;
+    bool deletingGameConfig = false;
     std::vector<PlayFormulaGroup> playFormulaGroups;
     CmdID playParamsCommand = CMD_START_SOLO;
     std::string playProfilePrefix;

@@ -446,8 +446,9 @@ public:
         if (cmd->id == CMD_FINISH_GAME && gameLink) {
             gameLink->finish_game();
             return nullptr;
-        } else if (cmd->id == CMD_LEAVE_GAME && gameLink) {
-            gameLink->leave_game();
+        } else if (cmd->id == CMD_LEAVE_GAME && mode == Mode::Game) {
+            if (gameLink) gameLink->leave_game();
+            else onHome();
             return nullptr;
         } else if (cmd->id == CmdID::CMD_HOME) {
             onHome();
@@ -614,6 +615,11 @@ protected:
 
         if (mode == Mode::Game) {
             if (gameLink) mbs4 += multiplayerActionXml();
+            else mbs4 += strprintf(
+                //R"(<button align="left" icon="home.png" font="comicbd.ttf" height="5sc" padding="1sc" margin="0px" margin-right="1sc" cmd="%i" border="black,3">%s</button>)",
+                //CMD_LEAVE_GAME, game_xml(S("LeaveGame")).c_str());
+                R"(<button align="left" icon="home.png" font="comicbd.ttf" height="5sc" padding="1sc" margin="0px" margin-right="1sc" cmd="%i" border="black,3"></button>)",
+                CMD_LEAVE_GAME);
             if (canShowAnswerHelp()) {
                 mbs4 += strprintf(
                     R"(<button margin="0px" padding="1sc" margin-right="1sc" height="5sc" icon="%s" font="comicbd.ttf" border="black,3" cmd="%i">%s</button>)",
@@ -625,7 +631,7 @@ protected:
             mbs4 += strprintf(
                 R"(<progress name="game" maxcount="%i" pos="%i" message="%i/%i" width="%isc" height="4sc" font="comicbd.ttf" textcolor="black"/>)",
                 static_cast<int>(gameTasks.size()), static_cast<int>(currentTaskIndex + 1),
-                static_cast<int>(currentTaskIndex + 1), static_cast<int>(gameTasks.size()), gameLink ? 40 : 70);
+                static_cast<int>(currentTaskIndex + 1), static_cast<int>(gameTasks.size()), 40);
             mbs4 += R"(<text name="elapsed" font="comicbd.ttf" height="4sc" align="right">00:00</text>)";
         } else if (formula_variant != "M0102") {
             mbs4 += strprintf(
@@ -1103,9 +1109,10 @@ protected:
     {
         if (!gameLink || gameLink->is_leaving()) return {};
         return strprintf(
-            R"(<button align="left" icon="home.png" font="comicbd.ttf" height="3sc" padding="0.5sc" margin-right="1sc" cmd="%i">%s</button>)",
+            R"(<button align="left" icon="home.png" font="comicbd.ttf" height="5sc" padding="1sc" margin-right="1sc" cmd="%i" border="black,3">%s</button>)",
             gameLink->is_host() ? CMD_FINISH_GAME : CMD_LEAVE_GAME,
-            game_xml(S(gameLink->is_host() ? "FinishGame" : "LeaveGame")).c_str());
+            //game_xml(S(gameLink->is_host() ? "FinishGame" : "LeaveGame")).c_str());
+            game_xml("").c_str());
     }
 
     std::string multiplayerStandingsXml(bool all, bool wrapped = true) const
