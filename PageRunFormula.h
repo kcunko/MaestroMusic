@@ -543,7 +543,7 @@ protected:
     {
         const std::string tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
-            APP_ICON, APP_NAME);
+            APP_ICON_NARROW, APP_NAME);
         titleBannerPtr = std::make_shared<RLXMLControl>(tbs);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
