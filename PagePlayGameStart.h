@@ -902,11 +902,20 @@ private:
 
     void showPlayParamsDialog(CmdID command) {
         loadPlayParams(command);
+
+        auto x = position.width * 0.01f;
+        auto w = position.width * 0.99f;
+        if (w > 1000)
+        {
+            x = position.width * 0.1f;
+            w = position.width * 0.8f;
+        }
+
         playParamsDialogPtr = addXMLMessageBox(
             playParamsXml(),
-            position.width * 0.1f,
+            x,
             position.height * 0.05f,
-            position.width * 0.8f
+            w
         );
         playParamsDialogPtr->setCommandClosePredicate([](const CMDPtr& selectedCommand) {
             return !isPlayRowCommand(selectedCommand->id) && !isGameConfigCommand(selectedCommand->id) &&
