@@ -430,6 +430,21 @@ public:
             return cmd;
         }
 
+        if (mode == Mode::Practice && messageControlsBannerPtr) {
+            const auto selector = messageControlsBannerPtr->getDrawItemByName("formulaVariant");
+            if (selector) {
+                const auto selected = selector->getInputValue();
+                const auto variant = std::find(formula_variants.begin(), formula_variants.end(), selected);
+                if (variant != formula_variants.end()) {
+                    const int selectedPosition = static_cast<int>(variant - formula_variants.begin());
+                    if (selectedPosition != formula_variant_position) {
+                        setFormulaVariantPosition(selectedPosition);
+                        return nullptr;
+                    }
+                }
+            }
+        }
+
         cmd = messageControlsBannerPtr ? messageControlsBannerPtr->processCommands() : nullptr;
         if (cmd) {
             if (cmd->id == CmdID::CMD_NEXT) {
@@ -541,6 +556,8 @@ protected:
 
     void buildVariantControls()
     {
+        bool bPortrait = (rl_global_params.window_size.x < rl_global_params.window_size.y);
+
         const std::string tbs = strprintf(
             R"(<div align="center" padding="10px" bgcolor="skyblue"><img name="%s" height="5sc"/><text font="comicbd.ttf" height="5sc" bgcolor="black" padding-left="15px">%s</text></div>)",
             APP_ICON_NARROW, APP_NAME);
@@ -616,7 +633,7 @@ protected:
             addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
         }
 
-        std::string mbs4 = R"(<div align="center" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
+        std::string mbs4 = R"(<div align="left" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
 
         if (mode == Mode::Game) {
             if (gameLink) mbs4 += multiplayerActionXml();
@@ -667,22 +684,52 @@ protected:
         }
 
         if (mode == Mode::Practice && formula_variants.size() > 1) {
+
+            if (bPortrait) mbs4 += "<br/>";
+
             if (formula_variant_position > 0) {
                 mbs4 += strprintf(
-                    R"(<button margin="0px" height="2sc" align="right" icon="left.png" cmd="%i"></button>)",
+                    R"(<button margin="0px" icon="left.png" %s cmd="%i"></button>)",
+                    !bPortrait ? "height=\"2sc\" align=\"right\"" : "height=\"3sc\" margin-top=\"1sc\"",
                     CMD_PREVIOUS
                 );
             }
 
             mbs4 += strprintf(
-                R"(<text font="comicbd.ttf" height="3sc" margin-left="1sc" margin-right="1sc" align="right">(%i/%i)</text>)",
+                R"(<select name="formulaVariant" value="%s" font="comicbd.ttf" height="2sc" padding="0.5sc" margin-left="0.2sc" margin-right="0.2sc" %s>)",
+                game_xml(formula_variants[formula_variant_position]).c_str(),
+                !bPortrait ? "height=\"2sc\" align=\"right\"" : "height=\"3sc\" margin-top=\"1sc\""
+            );
+
+            for (std::size_t i = 0; i < formula_variants.size(); ++i) {
+                const auto& id = formula_variants[i];
+                const std::string titleId = id.substr(0, 5) + "Title";
+                std::string label = S(titleId);
+                if (label.empty()) label = SL(titleId, "HR");
+                if (label.empty()) label = id;
+                const auto separator = label.find(" - ");
+                if (separator != std::string::npos) label = label.substr(separator + 3);
+                if (formula == "M02") {
+                    boost::replace_all(label, "{base}", helper_factors_list.at(i)->basestr);
+                }
+                mbs4 += strprintf(R"(<option value="%s">%s</option>)",
+                    game_xml(id).c_str(),
+                    game_xml(label).c_str());
+            }
+            mbs4 += "</select>";
+
+            /*
+            mbs4 += strprintf(
+                R"(<text font="comicbd.ttf" height="3sc" margin-left="1sc" margin-right="1sc">(%i/%i)</text>)",
                 formula_variant_position + 1,
                 formula_variants.size()
             );
+            */
 
             if (formula_variant_position + 1 < formula_variants.size()) {
                 mbs4 += strprintf(
-                    R"(<button margin="0px" height="2sc" align="right" icon="right.png" cmd="%i"></button>)",
+                    R"(<button margin="0px" %s icon="right.png" cmd="%i"></button>)",
+                    !bPortrait ? "height=\"2sc\" align=\"right\"" : "height=\"3sc\" margin-top=\"1sc\"",
                     CMD_NEXT
                 );
             }
