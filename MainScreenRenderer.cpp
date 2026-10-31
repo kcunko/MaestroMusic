@@ -65,6 +65,12 @@ void MainScreenRenderer::initializePracticePages() {
     );
     pPtr->init();
     addPage(pPtr);
+    for (const auto* formula : {"D01", "D02", "D03", "D04"}) {
+        auto page = std::make_shared<PageRunFormula>(formula,
+            r::Rectangle{0, 0, float(screenW), float(screenH)}, [this]() { requestMainMenu(); });
+        page->init();
+        addPage(page);
+    }
 }
 
 void MainScreenRenderer::initializeGamePage() {

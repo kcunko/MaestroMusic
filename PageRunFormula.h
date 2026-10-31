@@ -36,6 +36,7 @@
 #include "GameSession.h"
 #include "GameNetLink.h"
 #include "GameReport.h"
+#include "DivisionAnswers.h"
 
 class helper_factors {
 public:
@@ -68,7 +69,11 @@ public:
         }
 
         this->formula = formula;
-        if (formula == "M03") {
+        if (formula == "D01" || formula == "D03") {
+            for (int x = 9; x >= 1; --x) formula_variants.push_back(formula + "02030" + std::to_string(x));
+        } else if (formula == "D02" || formula == "D04") {
+            formula_variants = {formula + "0203"};
+        } else if (formula == "M03") {
             formula_variants = { "M0322", "M0332", "M0342", "M0352", "M0333", "M0343", "M0353", "M0344", "M0354", "M0355" };
         }
         else if (formula == "M02") {
@@ -112,7 +117,7 @@ public:
             stringmanager.getIdsStartingWith(formula, formula_variants, 5);
         }
         formula_variant_position = 0;
-        formula_variant = formula_variants[formula_variant_position].substr(0,5);
+        formula_variant = activeVariantId(formula_variants[formula_variant_position]);
         buildVariantControls();
     }
 
@@ -171,6 +176,7 @@ public:
     void get_tokens(std::map<std::string, std::string>& tokens)
     {
         tokens.clear();
+        if (formula == "D01" || formula == "D03") tokens["{X}"] = formula_variant.substr(8, 1);
         if (formula == "M02") {
             auto hfPtr = helper_factors_list.at(formula_variant_position);
             tokens["{base}"] = hfPtr->basestr;
@@ -193,7 +199,18 @@ public:
             throw std::runtime_error("Unsupported formula variant: " + formula_variant);
         }
 
-        if (formula_variant == "M0102") {
+        if (isDivision()) {
+            gridControlPtr->set_values(divisionPosition(0, 0), std::to_string(mt.n1), divisionPosition(0, 2),
+                std::to_string(mt.n2), divisionPosition(0, 5), "", animateChanges);
+            const auto result = gridControlPtr->get_result_draw_item();
+            const auto remainder = formula == "D04" ? gridControlPtr->get_grid_item(divisionPosition(6, 5)) : nullptr;
+            gridControlPtr->resultValidator = [result, remainder, n1 = mt.n1, n2 = mt.n2]() {
+                if (remainder) return division_integer_correct(result->paramsPtr->text, n1 / n2) &&
+                    division_integer_correct(remainder->paramsPtr->text, n1 % n2);
+                return division_decimal_correct(result->paramsPtr->text, n1, n2);
+            };
+            gridControlPtr->set_focus(result);
+        } else if (formula_variant == "M0102") {
             int z3 = mt.n1 / 10;
             int s1 = (mt.n1 % 10) * (mt.n2 % 10);
             gridControlPtr->set_values( 0, std::to_string(mt.n1), 8, std::to_string(mt.n2), 18, std::to_string(mt.n1*mt.n2), animateChanges );
@@ -388,7 +405,8 @@ public:
             return true;
         }
 
-        if (input.submit && gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus) {
+        if (input.submit && (gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus ||
+            (formula == "D04" && gridControlPtr->get_grid_item(divisionPosition(6, 5))->paramsPtr->bInFocus))) {
             cmdmanager.add(resultCmdPtr);
             return true;
         }
@@ -549,8 +567,73 @@ public:
     }
 
 protected:
+    bool isDivision() const { return formula.size() == 3 && formula[0] == 'D'; }
+
+    static std::string activeVariantId(const std::string& id) {
+        return !id.empty() && id[0] == 'D' ? id : id.substr(0, 5);
+    }
+
+    std::string localizationVariantId() const {
+        return isDivision() ? formula + "0203" : formula_variant;
+    }
+
+    int divisionPosition(int x, int y) const { return y * gridControlPtr->grid_x + x; }
+
+    void buildDivisionLayout()
+    {
+        auto& grid = *gridControlPtr;
+        grid.grid_x = 8;
+        grid.grid_y = 6;
+        grid.automaticOperationSymbols = false;
+        grid.marginsInsideCells = true;
+        auto params = std::make_shared<RLDrawItemParams>();
+        params->type = DIT_TEXT;
+        params->placement = PL_HMIDDLE | PL_VMIDDLE;
+        params->font_resource_name = "comicbd.ttf";
+        const auto field = [&](int x, int y, bool bw, int align, int span = 1, bool result = false) {
+            params->placement = align;
+            auto item = grid.add_grid_draw_item(divisionPosition(x, y - 1), GBIT_NUMBER | (bw ? GBIT_BW : 0) | (result ? GBIT_EQ : 0),
+                params, "", span, 1, 0, 0, 0, 0, true, result);
+            if (bw) {
+                if (y == 4) grid.griddrawitems.back()->offsetYCells = -0.1f;
+                else if (y == 5) grid.griddrawitems.back()->offsetYCells = -0.2f;
+            }
+            if ((x == 0 || x == 4) && (y == 1 || y == 3)) {
+                grid.griddrawitems.back()->offsetYCells = y == 1 ? 0.5f : -0.5f;
+                grid.griddrawitems.back()->insetXCells = x == 4 ? 0.1f : 0.0f;
+            }
+            return item;
+        };
+        field(0, 1, false, PL_VMIDDLE | PL_HMIDDLE, 3);
+        field(0, 3, false, PL_VMIDDLE | PL_HMIDDLE, 3);
+        field(0, 6, false, PL_HMIDDLE | PL_VMIDDLE, formula == "D04" ? 5 : 7, true);
+        grid.decorations = {{0.05f, 2.5f, 2.95f, 2.5f, ""}, {3.5f, 2.5f, 0, 0, "="},
+            {7.5f, 2.5f, 0, 0, "="}};
+        if (!isExpertLevel()) {
+            field(4, 1, true, PL_VMIDDLE | PL_HMIDDLE, 3);
+            field(4, 3, true, PL_VMIDDLE | PL_HMIDDLE, 3);
+            const int firstRowStart = formula == "D04" ? 0 : 1;
+            for (int x = firstRowStart; x < grid.grid_x; x += 2) field(x, 4, true, PL_HMIDDLE | PL_VMIDDLE);
+            for (int x = 1 - firstRowStart; x < grid.grid_x; x += 2) field(x, 5, true, PL_HMIDDLE | PL_VMIDDLE);
+            grid.decorations.insert(grid.decorations.end(), {
+                {4.1f, 2.5f, 6.9f, 2.5f, ""},
+                {4, 1.35f, 4, 3.65f, ""}, {4, 1.35f, 4.08f, 1.35f, ""}, {4, 3.65f, 4.08f, 3.65f, ""},
+                {7, 1.35f, 7, 3.65f, ""}, {6.92f, 1.35f, 7, 1.35f, ""}, {6.92f, 3.65f, 7, 3.65f, ""},
+                {7.2f, 1.2f, 0, 0, formula, 0.22f}});
+        }
+        if (formula == "D04") {
+            field(6, 6, false, PL_HMIDDLE | PL_VMIDDLE);
+            grid.decorations.push_back({5.5f, 6.5f, 0, 0, ":"});
+        }
+        for (auto& decoration : grid.decorations) {
+            decoration.y1 -= 1;
+            decoration.y2 -= 1;
+        }
+    }
+
     bool canShowAnswerHelp() const
     {
+        if (isDivision()) return level < 2;
         return !isExpertLevel() && !(formula == "M03" && isHardLevel());
     }
 
@@ -567,7 +650,7 @@ protected:
         std::map<std::string, std::string> tokens;
         get_tokens(tokens);
 
-        std::string fv = formula_variant;
+        std::string fv = localizationVariantId();
         if (formula == "M03") fv = formula+"List";
 
         helper_messages.clear();
@@ -608,7 +691,7 @@ protected:
 
             mbs += strprintf(
                 R"(<text font="comicbd.ttf" height="4sc" align="center" margin-left="2sc" margin-right="2sc">%s</text>)",
-                RT(S(strprintf("%sTitle", formula_variant.c_str())),tokens).c_str()
+                RT(S(localizationVariantId() + "Title"),tokens).c_str()
             );
             mbs += "</div>";
         }
@@ -622,9 +705,9 @@ protected:
             lastSnapshotRevision = gameLink->snapshot().revision;
         }
 
-        std::string rule = RT(S(strprintf("%sRule", formula_variant.c_str())), tokens);
+        std::string rule = RT(S(localizationVariantId() + "Rule"), tokens);
 
-        if (mode == Mode::Practice && (isEasyLevel() || isMediumLevel())) {
+        if (mode == Mode::Practice && formula != "D04" && (isEasyLevel() || isMediumLevel())) {
             const std::string& mbs3 = strprintf(
                 R"(<div align="center" margin="15px" margin-top="0px" border="skyblue" padding="15px" bgcolor="255,225,225"><text font="comicbd.ttf" height="3sc" align="center">%s</text></div>)",
                 rule.c_str()
@@ -633,7 +716,8 @@ protected:
             addControl(messageRuleBannerPtr, RLPlacement::PL_TOP);
         }
 
-        std::string mbs4 = R"(<div align="left" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)";
+        std::string mbs4 = strprintf(R"(<div align="%s" margin="15px" margin-top="1sc" padding="5px" bgcolor="225,235,255">)",
+            bPortrait ? "center" : "left");
 
         if (mode == Mode::Game) {
             if (gameLink) mbs4 += multiplayerActionXml();
@@ -703,7 +787,7 @@ protected:
 
             for (std::size_t i = 0; i < formula_variants.size(); ++i) {
                 const auto& id = formula_variants[i];
-                const std::string titleId = id.substr(0, 5) + "Title";
+                const std::string titleId = (isDivision() ? formula + "0203" : id.substr(0, 5)) + "Title";
                 std::string label = S(titleId);
                 if (label.empty()) label = SL(titleId, "HR");
                 if (label.empty()) label = id;
@@ -712,6 +796,7 @@ protected:
                 if (formula == "M02") {
                     boost::replace_all(label, "{base}", helper_factors_list.at(i)->basestr);
                 }
+                if (formula == "D01" || formula == "D03") boost::replace_all(label, "{X}", id.substr(8, 1));
                 mbs4 += strprintf(R"(<option value="%s">%s</option>)",
                     game_xml(id).c_str(),
                     game_xml(label).c_str());
@@ -740,7 +825,9 @@ protected:
         auto layout = GBL_MULTIPLY_FIRST_FORMULA;
         if (formula == "M02") layout = GBL_MULTIPLY_FAST_FORMULA;
         else if (formula == "M03") layout = GBL_MULTIPLY_CROSS_FORMULA;
+        else if (isDivision()) layout = formula == "D04" ? GBL_DIVISION_CROSS_FORMULA : GBL_DIVISION_FIRST_FORMULA;
         gridControlPtr = std::make_shared<RLGridBoard>(layout, variant);
+        if (isDivision()) buildDivisionLayout();
         if (isMediumLevel()  && (formula == "M03")) {
             std::vector<std::string> ruleTokens;
             boost::split(ruleTokens, rule, boost::is_any_of("/"));
@@ -751,7 +838,7 @@ protected:
         } else if (isHardLevel() && (formula == "M03")) {
             gridControlPtr->update_layout_for_hard_level();
         }
-        if (isExpertLevel()) gridControlPtr->update_layout_for_expert_level();
+        if (isExpertLevel() && !isDivision()) gridControlPtr->update_layout_for_expert_level();
         gridControlPtr->set_item_background_image("planck", "png");
         addControl(gridControlPtr, RLPlacement::PL_HMIDDLE);
 
@@ -809,7 +896,13 @@ protected:
                                         std::to_string(reinterpret_cast<std::uintptr_t>(reloadButtonPtr.get()));
         }
 
-        resultButtonPtr = gridControlPtr->addButton(gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_RIGHT | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, "3sc", "0px");
+        resultButtonPtr = gridControlPtr->addButton(isDivision() ? divisionPosition(7, 5) : gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, isDivision() ? PL_HMIDDLE | PL_VMIDDLE : PL_RIGHT | PL_VMIDDLE, isDivision() ? 1 : 2, 3, {31, 128, 31, 0x50}, isDivision() ? "0px" : "3sc", "0px");
+        if (isDivision()) {
+            gridControlPtr->griddrawitems.back()->fillCellHeight = true;
+            resultButtonPtr->paramsPtr->margin_screen_dimensions[2] = "1sc";
+            resultButtonPtr->paramsPtr->margin_screen_dimensions[3] = "1sc";
+            RLDrawItem::refreshResponsiveSpacing(*resultButtonPtr->paramsPtr);
+        }
         resultButtonParams = *resultButtonPtr->paramsPtr;
         resultButtonPulsateEffectId = "pulsate-result-button-" +
                                       std::to_string(reinterpret_cast<std::uintptr_t>(resultButtonPtr.get()));
@@ -838,7 +931,7 @@ protected:
         }
 
         formula_variant_position = newPosition;
-        formula_variant = formula_variants[formula_variant_position].substr(0, 5);
+        formula_variant = activeVariantId(formula_variants[formula_variant_position]);
         resetVariantControls();
         return true;
     }
@@ -1122,7 +1215,7 @@ protected:
         lastDisplayedSecond = -1;
         level = gameTasks.front().level;
         formula = gameTasks.front().formula;
-        formula_variant = gameTasks.front().formula_variant.substr(0, 5);
+        formula_variant = activeVariantId(gameTasks.front().formula_variant);
         formula_variant_position = gameTasks.front().helper_factor_index;
         formula_variants = {gameTasks.front().formula_variant};
         gameStartedAt = taskStartedAt = std::chrono::steady_clock::now();
@@ -1357,10 +1450,11 @@ protected:
 
         const MathTask& next = gameTasks[currentTaskIndex];
         const bool requiresLayoutChange = next.formula != formula ||
-            next.formula_variant.substr(0, 5) != formula_variant ||
+            activeVariantId(next.formula_variant) != formula_variant ||
+            next.level != level ||
             (next.formula == "M02" && next.helper_factor_index != formula_variant_position);
         formula = next.formula;
-        formula_variant = next.formula_variant.substr(0, 5);
+        formula_variant = activeVariantId(next.formula_variant);
         formula_variant_position = next.helper_factor_index;
         level = next.level;
         taskStartedAt = std::chrono::steady_clock::now();

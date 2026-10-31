@@ -45,7 +45,7 @@ inline std::string math_task_factor_for_index(int index)
 
 inline bool generate_random_math_task(int level, const std::string& formula_variant, MathTask& task)
 {
-    if (formula_variant.size() < 5 || formula_variant[0] != 'M') return false;
+    if (formula_variant.size() < 5 || (formula_variant[0] != 'M' && formula_variant[0] != 'D')) return false;
 
     auto& engine = math_task_random_engine();
     std::uniform_int_distribution<int> plusminus(0, 1);
@@ -55,7 +55,35 @@ inline bool generate_random_math_task(int level, const std::string& formula_vari
     task.formula_variant = formula_variant;
     task.formula = formula_variant.substr(0, 3);
 
-    if (formula_variant == "M0102") {
+    if (task.formula == "D01" || task.formula == "D02" || task.formula == "D03" || task.formula == "D04") {
+        const bool largeFraction = task.formula == "D03";
+        const bool quotient = task.formula == "D04";
+        const bool variants = task.formula == "D01" || largeFraction;
+        const std::string base = task.formula + "0203";
+        int digit = 1;
+        if (variants) {
+            if (formula_variant.size() != 9 || formula_variant.substr(0, 8) != base + "0" ||
+                formula_variant[8] < '1' || formula_variant[8] > '9') return false;
+            digit = formula_variant[8] - '0';
+        } else if (formula_variant != base) return false;
+        const int numeratorMin = quotient ? 1000 : largeFraction ? 100 : 10;
+        const int numeratorMax = quotient ? (task.level == 0 ? 3000 : task.level == 1 ? 99999 : 9999999)
+            : largeFraction ? (task.level == 0 ? 300 : task.level == 1 ? 500 : 999)
+            : (task.level == 0 ? 30 : task.level == 1 ? 50 : 99);
+        const int denominatorMin = largeFraction ? 1000 : 100;
+        const int denominatorMax = largeFraction ? (task.level == 0 ? 1999 : task.level == 1 ? 5000 : 9999)
+            : (task.level == 0 ? 199 : task.level == 1 ? 500 : 999);
+        task.n1 = std::uniform_int_distribution<int>(numeratorMin, numeratorMax)(engine);
+        if (quotient) task.n2 = std::uniform_int_distribution<int>(denominatorMin, denominatorMax)(engine);
+        else {
+            const int modulus = largeFraction ? 100 : 10;
+            const int suffix = largeFraction ? 90 + digit : digit;
+            const int first = denominatorMin + (suffix - denominatorMin % modulus + modulus) % modulus;
+            task.n2 = first + modulus * std::uniform_int_distribution<int>(0, (denominatorMax - first) / modulus)(engine);
+        }
+        task.n1len = static_cast<int>(std::to_string(task.n1).size());
+        task.n2len = static_cast<int>(std::to_string(task.n2).size());
+    } else if (formula_variant == "M0102") {
         task.n1 = nonZeroDigit(engine);
         task.n2 = 10 - task.n1;
         const int prefix = nonZeroDigit(engine);

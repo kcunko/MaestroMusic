@@ -36,6 +36,28 @@ Teams;Teams;Timovi
 NoHighScores;No results yet.;Još nema rezultata.
 LoadingHighScores;Loading server results...;Učitavam rezultate servera...
 RestartGame;Restart game;Ponovno igraj
+FinishGame;Finish game;Završi igru
+LeaveGame;Leave game;Napusti igru
+LeavingGame;Leaving game...;Napuštanje igre...
+GameStopping;Finishing game...;Završavanje igre...
+GameResults;Results;Rezultati
+GameConnectionLost;Connection to server lost. Showing last received results.;Veza sa serverom je prekinuta. Prikazani su posljednji primljeni rezultati.
+PlayerPlaying;Playing;Rješava
+PlayerFinished;Finished;Završio
+PlayerLeft;Left game;Napustio igru
+PlayerDisconnected;Disconnected;Izgubio vezu
+PlayerStopped;Stopped;Zaustavljen
+Score;Score;Bodovi
+CorrectAnswers;Correct;Točno
+AverageTime;Average time;Prosječno trajanje
+NoAnswers;No submitted answers;Nema predanih odgovora
+ReturnToMenu;Main menu;Glavni izbornik
+Place;Place;Mjesto
+Player;Player;Igrač
+IncorrectAnswers;Incorrect;Netočno
+Time;Time;Vrijeme
+Formula;Formula;Formula
+Status;Status;Status
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
@@ -96,26 +118,14 @@ M03Hard03;;Broj koji čine ostale znamenke pribroji broju lijevo.
 M03Hard04;;Broj koji čine ostale znamenke pribroji broju lijevo i upiši u lijevu stranu rezultata.
 M03Hard05;;Prepiši broj na lijevu stranu rezultata.
 
+D010203Title;;Dijeljenje sa nazivnikom koji završava na {X}
+D010203Rule;;Nazivnik mora završavati na {X}
 
-FinishGame;Finish game;Završi igru
-LeaveGame;Leave game;Napusti igru
-LeavingGame;Leaving game...;Napuštanje igre...
-GameStopping;Finishing game...;Završavanje igre...
-GameResults;Results;Rezultati
-GameConnectionLost;Connection to server lost. Showing last received results.;Veza sa serverom je prekinuta. Prikazani su posljednji primljeni rezultati.
-PlayerPlaying;Playing;Rješava
-PlayerFinished;Finished;Završio
-PlayerLeft;Left game;Napustio igru
-PlayerDisconnected;Disconnected;Izgubio vezu
-PlayerStopped;Stopped;Zaustavljen
-Score;Score;Bodovi
-CorrectAnswers;Correct;Točno
-AverageTime;Average time;Prosječno trajanje
-NoAnswers;No submitted answers;Nema predanih odgovora
-ReturnToMenu;Main menu;Glavni izbornik
-Place;Place;Mjesto
-Player;Player;Igrač
-IncorrectAnswers;Incorrect;Netočno
-Time;Time;Vrijeme
-Formula;Formula;Formula
-Status;Status;Status
+D020203Title;;Dijeljenje sa nazivnikom koji završava na 1
+D020203Rule;;Nazivnik mora završavati na 1
+
+D030203Title;;Dijeljenje sa nazivnikom koji završava na 9{X}
+D030203Rule;;Nazivnik mora završavati na 9{X}
+
+D040203Title;;Dijeljenje tehnikom križanja
+
