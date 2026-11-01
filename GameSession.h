@@ -43,7 +43,13 @@ inline std::string math_task_factor_for_index(int index)
     return factors[std::clamp(index, 0, 9)];
 }
 
-inline bool generate_random_math_task(int level, const std::string& formula_variant, MathTask& task)
+inline int division_default_dividend_digits(const std::string& formula, int level)
+{
+    return std::clamp((formula == "D04" ? 4 : 2) + std::clamp(level, 0, 3), 2, 6);
+}
+
+inline bool generate_random_math_task(int level, const std::string& formula_variant, MathTask& task,
+    int dividendDigits = 0)
 {
     if (formula_variant.size() < 5 || (formula_variant[0] != 'M' && formula_variant[0] != 'D')) return false;
 
@@ -65,13 +71,16 @@ inline bool generate_random_math_task(int level, const std::string& formula_vari
             if (formula_variant.size() != 9 || formula_variant.substr(0, 8) != base + "0" ||
                 formula_variant[8] < '1' || formula_variant[8] > '9') return false;
             digit = formula_variant[8] - '0';
-        } else if (formula_variant != base) return false;
-        const int numeratorMin = quotient ? 1000 : largeFraction ? 100 : 10;
-        const int numeratorMax = quotient ? (task.level == 0 ? 3000 : task.level == 1 ? 99999 : 9999999)
-            : largeFraction ? (task.level == 0 ? 300 : task.level == 1 ? 500 : 999)
-            : (task.level == 0 ? 30 : task.level == 1 ? 50 : 99);
-        const int denominatorMin = largeFraction ? 1000 : 100;
-        const int denominatorMax = largeFraction ? (task.level == 0 ? 1999 : task.level == 1 ? 5000 : 9999)
+        } else if (formula_variant != base && !(quotient &&
+            (formula_variant == "D040002" || formula_variant == "D040003" || formula_variant == "D040004"))) return false;
+        const int digits = dividendDigits == 0 ? division_default_dividend_digits(task.formula, task.level)
+            : std::clamp(dividendDigits, 2, 6);
+        const int numeratorMin = static_cast<int>(std::pow(10, digits - 1));
+        const int numeratorMax = numeratorMin * 10 - 1;
+        const int divisorDigits = quotient && formula_variant != base ? formula_variant.back() - '0' : 3;
+        const int denominatorMin = quotient ? static_cast<int>(std::pow(10, divisorDigits - 1)) : largeFraction ? 1000 : 100;
+        const int denominatorMax = quotient ? denominatorMin * 10 - 1
+            : largeFraction ? (task.level == 0 ? 1999 : task.level == 1 ? 5000 : 9999)
             : (task.level == 0 ? 199 : task.level == 1 ? 500 : 999);
         task.n1 = std::uniform_int_distribution<int>(numeratorMin, numeratorMax)(engine);
         if (quotient) task.n2 = std::uniform_int_distribution<int>(denominatorMin, denominatorMax)(engine);

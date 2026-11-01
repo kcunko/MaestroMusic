@@ -58,6 +58,7 @@ IncorrectAnswers;Incorrect;Netočno
 Time;Time;Vrijeme
 Formula;Formula;Formula
 Status;Status;Status
+Digits;digits;znamenke
 
 M0102Title;;"Prva formula za množenje" - dvoznamenkasti brojevi
 M0102Rule;;Uvijet: Znamenke na lijevoj strani moraju biti iste i ukupna suma znamenaka na desnoj strani mora biti 10.
@@ -127,5 +128,9 @@ D020203Rule;;Nazivnik mora završavati na 1
 D030203Title;;Dijeljenje sa nazivnikom koji završava na 9{X}
 D030203Rule;;Nazivnik mora završavati na 9{X}
 
-D040203Title;;Dijeljenje tehnikom križanja
+D040002Title;;Dijeljenje tehnikom križanja - dvoznamenkasti djeljitelj
+
+D040003Title;;Dijeljenje tehnikom križanja - troznamenkasti djeljitelj
+
+D040004Title;;Dijeljenje tehnikom križanja - četveroznamenkasti djeljitelj
 

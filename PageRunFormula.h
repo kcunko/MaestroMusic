@@ -71,7 +71,9 @@ public:
         this->formula = formula;
         if (formula == "D01" || formula == "D03") {
             for (int x = 9; x >= 1; --x) formula_variants.push_back(formula + "02030" + std::to_string(x));
-        } else if (formula == "D02" || formula == "D04") {
+        } else if (formula == "D04") {
+            formula_variants = {"D040002", "D040003", "D040004"};
+        } else if (formula == "D02") {
             formula_variants = {formula + "0203"};
         } else if (formula == "M03") {
             formula_variants = { "M0322", "M0332", "M0342", "M0352", "M0333", "M0343", "M0353", "M0344", "M0354", "M0355" };
@@ -195,7 +197,7 @@ public:
         MathTask mt;
         if (mode == Mode::Game) {
             mt = gameTasks.at(currentTaskIndex);
-        } else if (!generate_random_math_task(level, formula_variant, mt)) {
+        } else if (!generate_random_math_task(level, formula_variant, mt, isDivision() ? dividendDigits() : 0)) {
             throw std::runtime_error("Unsupported formula variant: " + formula_variant);
         }
 
@@ -210,10 +212,8 @@ public:
                 gridControlPtr->get_grid_item(divisionPosition(0, 4))->setText(divisor.substr(0, split));
             }
             const auto result = gridControlPtr->get_result_draw_item();
-            const auto remainder = formula == "D04" ? gridControlPtr->get_grid_item(divisionPosition(6, 5)) : nullptr;
-            gridControlPtr->resultValidator = [result, remainder, n1 = mt.n1, n2 = mt.n2]() {
-                if (remainder) return division_integer_correct(result->paramsPtr->text, n1 / n2) &&
-                    division_integer_correct(remainder->paramsPtr->text, n1 % n2);
+            gridControlPtr->resultValidator = [result, quotient = formula == "D04", n1 = mt.n1, n2 = mt.n2]() {
+                if (quotient) return division_integer_correct(result->paramsPtr->text, n1 / n2);
                 return division_decimal_correct(result->paramsPtr->text, n1, n2);
             };
             gridControlPtr->set_focus(result);
@@ -412,8 +412,7 @@ public:
             return true;
         }
 
-        if (input.submit && (gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus ||
-            (formula == "D04" && gridControlPtr->get_grid_item(divisionPosition(6, 5))->paramsPtr->bInFocus))) {
+        if (input.submit && gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus) {
             cmdmanager.add(resultCmdPtr);
             return true;
         }
@@ -456,6 +455,16 @@ public:
         }
 
         if (mode == Mode::Practice && messageControlsBannerPtr) {
+            const auto digitsSelector = messageControlsBannerPtr->getDrawItemByName("dividendDigits");
+            if (digitsSelector) {
+                const auto selected = digitsSelector->getInputValue();
+                if (selected.size() == 1 && selected[0] >= '2' && selected[0] <= '6' &&
+                    selected[0] - '0' != dividendDigits()) {
+                    selectedDividendDigits = selected[0] - '0';
+                    set_random_numbers(true);
+                    return nullptr;
+                }
+            }
             const auto selector = messageControlsBannerPtr->getDrawItemByName("formulaVariant");
             if (selector) {
                 const auto selected = selector->getInputValue();
@@ -540,6 +549,7 @@ public:
             auto prevlevel = level;
             level = (level + 1) % static_cast<int>(levelNames.size());
             if (prevlevel != level)  {
+                selectedDividendDigits = 0;
                 resetVariantControls();
                 return nullptr;
             }
@@ -581,7 +591,12 @@ protected:
     }
 
     std::string localizationVariantId() const {
+        if (formula == "D04") return formula_variant == "D040203" ? "D040003" : formula_variant;
         return isDivision() ? formula + "0203" : formula_variant;
+    }
+
+    int dividendDigits() const {
+        return selectedDividendDigits == 0 ? division_default_dividend_digits(formula, level) : selectedDividendDigits;
     }
 
     int divisionPosition(int x, int y) const { return y * gridControlPtr->grid_x + x; }
@@ -614,7 +629,7 @@ protected:
         };
         field(0, 1, false, PL_VMIDDLE | PL_HMIDDLE, 3);
         field(0, 3, false, PL_VMIDDLE | PL_HMIDDLE, 3);
-        field(formula == "D04" ? 1 : 0, 6, false, PL_HMIDDLE | PL_VMIDDLE, formula == "D04" ? 4 : 7, true);
+        field(formula == "D04" ? 1 : 0, 6, false, PL_HMIDDLE | PL_VMIDDLE, formula == "D04" ? 6 : 7, true);
         grid.decorations = {{0.05f, 2.5f, 2.95f, 2.5f, ""}, {3.5f, 2.5f, 0, 0, "="}};
         if (formula != "D04") grid.decorations.push_back({7.5f, 2.5f, 0, 0, "="});
         if (!isExpertLevel()) {
@@ -641,8 +656,6 @@ protected:
             }
         }
         if (formula == "D04") {
-            field(6, 6, false, PL_HMIDDLE | PL_VMIDDLE, 2);
-            grid.decorations.push_back({5.5f, 6.7f, 0, 0, ":"});
             // Decoration rows are converted to zero-based coordinates below.
             grid.decorations.push_back({1, 4, 1, 7.2f, "", 0.5f, 3.0f, r::DARKGRAY});
             grid.decorations.push_back({0, 6, static_cast<float>(grid.grid_x), 6, "", 0.5f, 3.0f, r::DARKGRAY});
@@ -796,7 +809,7 @@ protected:
             }
         }
 
-        if (mode == Mode::Practice && formula_variants.size() > 1) {
+        if (mode == Mode::Practice && (isDivision() || formula_variants.size() > 1)) {
 
             if (bPortrait) mbs4 += "<br/>";
 
@@ -808,15 +821,24 @@ protected:
                 );
             }
 
+            if (isDivision()) {
+                mbs4 += strprintf(
+                    R"(<select name="dividendDigits" value="%i" font="comicbd.ttf" height="2sc" padding="0.5sc" margin-right="0.2sc" %s>)",
+                    dividendDigits(), !bPortrait ? "height=\"2sc\" align=\"right\"" : "height=\"3sc\" margin-top=\"1sc\"");
+                for (int digits = 2; digits <= 6; ++digits)
+                    mbs4 += strprintf(R"(<option value="%i">%i %s</option>)", digits, digits, game_xml(S("Digits")).c_str());
+                mbs4 += "</select>";
+            }
+
             mbs4 += strprintf(
                 R"(<select name="formulaVariant" value="%s" font="comicbd.ttf" height="2sc" padding="0.5sc" margin-left="0.2sc" margin-right="0.2sc" %s>)",
                 game_xml(formula_variants[formula_variant_position]).c_str(),
-                !bPortrait ? "height=\"2sc\" align=\"right\"" : "height=\"3sc\" margin-top=\"1sc\""
+                !bPortrait ? "height=\"2sc\" align=\"right\"" : isDivision() ? "height=\"3sc\" margin-top=\"1sc\" width=\"60%\"" : "height=\"3sc\" margin-top=\"1sc\""
             );
 
             for (std::size_t i = 0; i < formula_variants.size(); ++i) {
                 const auto& id = formula_variants[i];
-                const std::string titleId = (isDivision() ? formula + "0203" : id.substr(0, 5)) + "Title";
+                const std::string titleId = (formula == "D04" ? id : isDivision() ? formula + "0203" : id.substr(0, 5)) + "Title";
                 std::string label = S(titleId);
                 if (label.empty()) label = SL(titleId, "HR");
                 if (label.empty()) label = id;
@@ -1589,6 +1611,7 @@ protected:
     std::function<void()> onHome;
     int formula_variant_position = 0;
     int level = 0;
+    int selectedDividendDigits = 0;
     std::vector<std::string> formula_variants;
     std::vector<std::string> helper_messages;
     std::vector<std::string> levelNames;
