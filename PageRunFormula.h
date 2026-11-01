@@ -1194,8 +1194,9 @@ protected:
                 *resultButtonPtr->paramsPtr = resultButtonParams;
                 if (mode == Mode::Game) {
                     advanceGame();
-                } else if (isResultCorrect) {
-                    set_random_numbers(true);
+                } else {
+                    answerPending = false;
+                    if (isResultCorrect) set_random_numbers(true);
                 }
                 if (resultButtonPtr) resultButtonPtr->bRedraw = true;
             }
