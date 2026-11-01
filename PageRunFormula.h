@@ -201,9 +201,16 @@ public:
 
         if (isDivision()) {
             gridControlPtr->set_values(divisionPosition(0, 0), std::to_string(mt.n1), divisionPosition(0, 2),
-                std::to_string(mt.n2), divisionPosition(0, 5), "", animateChanges);
+                std::to_string(mt.n2), divisionPosition(formula == "D04" ? 1 : 0, 5), "", animateChanges);
+            if (formula == "D04" && !isExpertLevel()) {
+                const auto divisor = std::to_string(mt.n2);
+                const size_t suffixLength = mt.n2 > 500 ? 2 : 1;
+                const auto split = divisor.size() - suffixLength;
+                gridControlPtr->get_grid_item(divisionPosition(0, 3))->setText(divisor.substr(split));
+                gridControlPtr->get_grid_item(divisionPosition(0, 4))->setText(divisor.substr(0, split));
+            }
             const auto result = gridControlPtr->get_result_draw_item();
-            const auto remainder = formula == "D04" ? gridControlPtr->get_grid_item(divisionPosition(5, 5)) : nullptr;
+            const auto remainder = formula == "D04" ? gridControlPtr->get_grid_item(divisionPosition(6, 5)) : nullptr;
             gridControlPtr->resultValidator = [result, remainder, n1 = mt.n1, n2 = mt.n2]() {
                 if (remainder) return division_integer_correct(result->paramsPtr->text, n1 / n2) &&
                     division_integer_correct(remainder->paramsPtr->text, n1 % n2);
@@ -406,7 +413,7 @@ public:
         }
 
         if (input.submit && (gridControlPtr->get_result_draw_item()->paramsPtr->bInFocus ||
-            (formula == "D04" && gridControlPtr->get_grid_item(divisionPosition(5, 5))->paramsPtr->bInFocus))) {
+            (formula == "D04" && gridControlPtr->get_grid_item(divisionPosition(6, 5))->paramsPtr->bInFocus))) {
             cmdmanager.add(resultCmdPtr);
             return true;
         }
@@ -582,10 +589,11 @@ protected:
     void buildDivisionLayout()
     {
         auto& grid = *gridControlPtr;
-        grid.grid_x = 8;
+        grid.grid_x = formula == "D04" ? 9 : 8;
         grid.grid_y = 6;
         grid.automaticOperationSymbols = false;
         grid.marginsInsideCells = true;
+        grid.bottomOverflowCells = formula == "D04" ? 0.2f : 0.0f;
         auto params = std::make_shared<RLDrawItemParams>();
         params->type = DIT_TEXT;
         params->placement = PL_HMIDDLE | PL_VMIDDLE;
@@ -606,24 +614,45 @@ protected:
         };
         field(0, 1, false, PL_VMIDDLE | PL_HMIDDLE, 3);
         field(0, 3, false, PL_VMIDDLE | PL_HMIDDLE, 3);
-        field(0, 6, false, PL_HMIDDLE | PL_VMIDDLE, formula == "D04" ? 4 : 7, true);
-        grid.decorations = {{0.05f, 2.5f, 2.95f, 2.5f, ""}, {3.5f, 2.5f, 0, 0, "="},
-            {7.5f, 2.5f, 0, 0, "="}};
+        field(formula == "D04" ? 1 : 0, 6, false, PL_HMIDDLE | PL_VMIDDLE, formula == "D04" ? 4 : 7, true);
+        grid.decorations = {{0.05f, 2.5f, 2.95f, 2.5f, ""}, {3.5f, 2.5f, 0, 0, "="}};
+        if (formula != "D04") grid.decorations.push_back({7.5f, 2.5f, 0, 0, "="});
         if (!isExpertLevel()) {
-            field(4, 1, true, PL_VMIDDLE | PL_HMIDDLE, 3);
-            field(4, 3, true, PL_VMIDDLE | PL_HMIDDLE, 3);
-            const int firstRowStart = formula == "D04" ? 0 : 1;
-            for (int x = firstRowStart; x < grid.grid_x; x += 2) field(x, 4, true, PL_HMIDDLE | PL_VMIDDLE);
-            for (int x = 1 - firstRowStart; x < grid.grid_x; x += 2) field(x, 5, true, PL_HMIDDLE | PL_VMIDDLE);
-            grid.decorations.insert(grid.decorations.end(), {
-                {4.1f, 2.5f, 6.9f, 2.5f, ""},
-                {4, 1.35f, 4, 3.65f, ""}, {4, 1.35f, 4.08f, 1.35f, ""}, {4, 3.65f, 4.08f, 3.65f, ""},
-                {7, 1.35f, 7, 3.65f, ""}, {6.92f, 1.35f, 7, 1.35f, ""}, {6.92f, 3.65f, 7, 3.65f, ""},
-                {7.2f, 1.2f, 0, 0, formula, 0.22f}});
+            if (formula == "D04") {
+                for (int x = 1; x < grid.grid_x; x += 2) field(x, 4, true, PL_HMIDDLE | PL_VMIDDLE);
+                for (int x = 2; x < grid.grid_x; x += 2) field(x, 5, true, PL_HMIDDLE | PL_VMIDDLE);
+                for (int y : {3, 4}) {
+                    params->placement = PL_VMIDDLE | (y == 3 ? PL_RIGHT : PL_LEFT);
+                    grid.add_grid_draw_item(divisionPosition(0, y), 0, params, "", 1, 1, 0, 0, 0, 0);
+                    grid.griddrawitems.back()->offsetYCells = y == 3 ? -0.1f : -0.2f;
+                    grid.griddrawitems.back()->insetXCells = 0.08f;
+                }
+                params->image_resource_name.clear();
+            } else {
+                field(4, 1, true, PL_VMIDDLE | PL_HMIDDLE, 3);
+                field(4, 3, true, PL_VMIDDLE | PL_HMIDDLE, 3);
+                for (int x = 1; x < grid.grid_x; x += 2) field(x, 4, true, PL_HMIDDLE | PL_VMIDDLE);
+                for (int x = 0; x < grid.grid_x; x += 2) field(x, 5, true, PL_HMIDDLE | PL_VMIDDLE);
+                grid.decorations.insert(grid.decorations.end(), {
+                    {4.1f, 2.5f, 6.9f, 2.5f, ""},
+                    {4, 1.35f, 4, 3.65f, ""}, {4, 1.35f, 4.08f, 1.35f, ""}, {4, 3.65f, 4.08f, 3.65f, ""},
+                    {7, 1.35f, 7, 3.65f, ""}, {6.92f, 1.35f, 7, 1.35f, ""}, {6.92f, 3.65f, 7, 3.65f, ""},
+                    {7.2f, 1.2f, 0, 0, formula, 0.22f}});
+            }
         }
         if (formula == "D04") {
-            field(5, 6, false, PL_HMIDDLE | PL_VMIDDLE, 2);
-            grid.decorations.push_back({4.5f, 6.5f, 0, 0, ":"});
+            field(6, 6, false, PL_HMIDDLE | PL_VMIDDLE, 2);
+            grid.decorations.push_back({5.5f, 6.7f, 0, 0, ":"});
+            // Decoration rows are converted to zero-based coordinates below.
+            grid.decorations.push_back({1, 4, 1, 7.2f, "", 0.5f, 3.0f, r::DARKGRAY});
+            grid.decorations.push_back({0, 6, static_cast<float>(grid.grid_x), 6, "", 0.5f, 3.0f, r::DARKGRAY});
+        }
+        if (formula == "D04") {
+            for (auto& item : grid.griddrawitems) {
+                if (item->pos / grid.grid_x == 5) item->offsetYCells = 0.2f;
+                if (item->pos % grid.grid_x == 1 && item->pos / grid.grid_x >= 3)
+                    item->insetXCells = 0.08f;
+            }
         }
         for (auto& decoration : grid.decorations) {
             decoration.y1 -= 1;
@@ -896,9 +925,10 @@ protected:
                                         std::to_string(reinterpret_cast<std::uintptr_t>(reloadButtonPtr.get()));
         }
 
-        resultButtonPtr = gridControlPtr->addButton(isDivision() ? divisionPosition(6, 5) : gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_RIGHT | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, isDivision() ? "0px" : "3sc", "0px");
+        resultButtonPtr = gridControlPtr->addButton(isDivision() ? divisionPosition(formula == "D04" ? 7 : 6, 5) : gridControlPtr->grid_x*gridControlPtr->grid_y-2, "SendResult.png", "comicbd.ttf", "", resultCmdPtr, PL_RIGHT | PL_VMIDDLE, 2, 3, {31, 128, 31, 0x50}, isDivision() ? "0px" : "3sc", "0px");
         if (isDivision()) {
             gridControlPtr->griddrawitems.back()->fillCellHeight = true;
+            if (formula == "D04") gridControlPtr->griddrawitems.back()->offsetYCells = 0.2f;
             resultButtonPtr->paramsPtr->margin_screen_dimensions[0] = "2sc";
             resultButtonPtr->paramsPtr->margin_screen_dimensions[2] = "1sc";
             resultButtonPtr->paramsPtr->margin_screen_dimensions[3] = "1sc";
