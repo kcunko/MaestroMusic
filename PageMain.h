@@ -12,49 +12,62 @@
 #include "project_info.h"
 #include "template/rlcontrols/RLGridItem.h"
 
-class PageMainMenu : public RLPage {
+class PageMain : public RLPage {
 public:
-    PageMainMenu(
-        r::Rectangle position,
-        std::function<void()> openPractice,
-        std::function<void()> openGame
+    PageMain(
+        r::Rectangle position
     )
-        : RLPage("MainMenu", position),
-          openPractice(std::move(openPractice)),
-          openGame(std::move(openGame))
+        : RLPage("MainMenu", position)
     {
-        if (!this->openPractice || !this->openGame) {
-            throw std::invalid_argument("Main menu navigation callbacks must be provided.");
-        }
+        int delta = 0;
+        int grid_x = 6;
+        int grid_y = 1;
 
         const std::string titleBanner = strprintf(
-            R"(<div align="center" bgcolor="skyblue"><img name="%s" height="30sc"/><br/><text margin-bottom="1sc" font="comicbd.ttf" height="10sc" bgcolor="black" padding-left="15px">%s</text></div>)",
-            "MaestroMath.png",
-            APP_NAME
+            R"(<div align="center" bgcolor="0,0,0"><img name="%s" height="50sc"/><br/></div>)",
+            APP_ICON
         );
         titleBannerPtr = std::make_shared<RLXMLControl>(titleBanner);
         addControl(titleBannerPtr, RLPlacement::PL_TOP);
 
         const std::string messageTitleBanner = strprintf(
-            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="4sc" align="center">%s</text></div>)",
+            R"(<div align="center" padding="15px" bgcolor="205,255,205"><text font="comicbd.ttf" height="3.5sc" align="center">%s</text></div>)",
             S("MainMenuCaption").c_str()
         );
         messageTitleBannerPtr = std::make_shared<RLXMLControl>(messageTitleBanner);
         addControl(messageTitleBannerPtr, RLPlacement::PL_TOP);
 
-        menuGridPtr = std::make_shared<RLGridItem>(4, 1);
+        if (rl_global_params.window_size.x < rl_global_params.window_size.y) {
+            delta = 1;
+            grid_x = 2;
+            grid_y = 2;
+        }
+
+        menuGridPtr = std::make_shared<RLGridItem>(grid_x, grid_y);
         menuGridPtr->setCellBordersVisible(false);
         practiceButtonPtr = menuGridPtr->addIconTextButton(
-            1,
-            "book.png",
-            S("Practice"),
-            std::make_shared<CMD>(CMD_OPEN_PRACTICE, S("Practice"), "book.png")
+            1 - delta,
+            "Playground.png",
+            S("Playground"),
+            std::make_shared<CMD>(CMD_PLAYGROUND, S("Playground"), "Playground.png")
         );
         gameButtonPtr = menuGridPtr->addIconTextButton(
-            2,
-            "stopwatch.png",
-            S("Game"),
-            std::make_shared<CMD>(CMD_OPEN_GAME, S("Game"), "stopwatch.png")
+            2 - delta,
+            "Scores.png",
+            S("Scores"),
+            std::make_shared<CMD>(CMD_SCORES, S("Scores"), "Scores.png")
+        );
+        gameButtonPtr = menuGridPtr->addIconTextButton(
+            3 - delta,
+            "Theory.png",
+            S("Theory"),
+            std::make_shared<CMD>(CMD_THEORY, S("Theory"), "Theory.png")
+        );
+        gameButtonPtr = menuGridPtr->addIconTextButton(
+            4 - delta,
+            "Settings.png",
+            S("Settings"),
+            std::make_shared<CMD>(CMD_SETTINGS, S("Settings"), "Settings.png")
         );
         addControl(menuGridPtr, RLPlacement::PL_HMIDDLE | RLPlacement::PL_VMIDDLE);
 
@@ -78,10 +91,10 @@ public:
             return nullptr;
         }
 
-        if (command->id == CMD_OPEN_PRACTICE) {
-            startNavigation(practiceButtonPtr, practiceEffectId, openPractice);
-        } else if (command->id == CMD_OPEN_GAME) {
-            startNavigation(gameButtonPtr, gameEffectId, openGame);
+        if (command->id == CMD_PLAYGROUND) {
+        } else if (command->id == CMD_SCORES) {
+        } else if (command->id == CMD_THEORY) {
+        } else if (command->id == CMD_SETTINGS) {
         }
 
         return nullptr;
@@ -143,11 +156,9 @@ private:
     RLXMLControlPtr statusBarPtr;
     RLDrawItemPtr practiceButtonPtr;
     RLDrawItemPtr gameButtonPtr;
-    std::function<void()> openPractice;
-    std::function<void()> openGame;
     std::string practiceEffectId;
     std::string gameEffectId;
     bool navigationInProgress = false;
 };
 
-typedef std::shared_ptr<PageMainMenu> PageMainMenuPtr;
+typedef std::shared_ptr<PageMain> PageMainMenuPtr;

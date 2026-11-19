@@ -14,7 +14,7 @@ cmake_minimum_required(VERSION 3.22.1)
 # Since this is the top level CMakeLists.txt, the project name is also accessible
 # with ${CMAKE_PROJECT_NAME} (both CMake variables are in-sync within the top level
 # build script scope).
-project("MaestroVedicMath")
+project("MaestroMusic")
 
 set(CMAKE_CXX_STANDARD 17)
 add_compile_definitions(BOOST_ERROR_CODE_HEADER_ONLY)
@@ -72,7 +72,6 @@ add_executable(${CMAKE_PROJECT_NAME}
         # List C/C++ source files with relative paths to this CMakeLists.txt.
         main.cpp
         MainScreenRenderer.cpp
-        GameNetLink.cpp
         template/winsrc/DeviceEnumerator.cpp
         template/helpers/helpers.cpp
         #template/helpers/native-lib.cpp
@@ -86,7 +85,7 @@ add_executable(${CMAKE_PROJECT_NAME}
 
 if(WIN32)
     enable_language(RC)
-    target_sources(${CMAKE_PROJECT_NAME} PRIVATE MaestroVedicMath.rc)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE MaestroMusic.rc)
     target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 endif()
 
@@ -120,51 +119,3 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         #log
         #GLESv2 EGL
 )
-
-include(CTest)
-if(BUILD_TESTING)
-    add_executable(NetLinkIntegrationTests
-            template/tests/NetLinkIntegrationTests.cpp
-            template/helpers/NetLink.cpp
-    )
-    target_include_directories(NetLinkIntegrationTests PRIVATE template/helpers)
-    target_link_libraries(NetLinkIntegrationTests
-            boost::boost
-            openssl::openssl
-            Threads::Threads
-            ws2_32
-            iphlpapi
-    )
-    add_test(NAME NetLinkIntegrationTests COMMAND NetLinkIntegrationTests)
-    include(template/tests/ScrollbarTests.cmake)
-    target_sources(XMLProgressTests PRIVATE GameNetLink.cpp)
-    add_executable(GameNetLinkTests tests/GameNetLinkTests.cpp GameNetLink.cpp template/helpers/NetLink.cpp)
-    target_include_directories(GameNetLinkTests PRIVATE "${PROJECT_SOURCE_DIR}")
-    target_link_libraries(GameNetLinkTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
-    add_test(NAME GameNetLinkTests COMMAND GameNetLinkTests)
-    set_tests_properties(GameNetLinkTests PROPERTIES TIMEOUT 60)
-    add_executable(GameHighScoresTests tests/GameHighScoresTests.cpp template/helpers/NetLink.cpp)
-    target_include_directories(GameHighScoresTests PRIVATE "${PROJECT_SOURCE_DIR}")
-    target_link_libraries(GameHighScoresTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
-    add_test(NAME GameHighScoresTests COMMAND GameHighScoresTests)
-    add_executable(NetLinkLocalOptionsTests tests/NetLinkLocalOptionsTests.cpp template/helpers/NetLink.cpp)
-    target_link_libraries(NetLinkLocalOptionsTests PRIVATE boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
-    add_test(NAME NetLinkLocalOptionsTests COMMAND NetLinkLocalOptionsTests)
-    set_tests_properties(NetLinkLocalOptionsTests PROPERTIES TIMEOUT 30)
-    add_executable(PlayParamsDialogTests
-            tests/PlayParamsDialogTests.cpp
-            GameNetLink.cpp
-            template/helpers/helpers.cpp
-            template/helpers/FileLoader.cpp
-            template/helpers/crypttxt.cpp
-            template/helpers/NetLink.cpp
-            template/rlcontrols/RLListBrowser.cpp
-            template/rlcontrols/RLPage.cpp
-            template/rlcontrols/ScreenRenderer.cpp
-            template/winsrc/DeviceEnumerator.cpp
-    )
-    target_include_directories(PlayParamsDialogTests PRIVATE "${PROJECT_SOURCE_DIR}")
-    target_link_libraries(PlayParamsDialogTests PRIVATE raylib cryptopp::cryptopp boost::boost openssl::openssl Threads::Threads ws2_32 iphlpapi)
-    add_test(NAME PlayParamsDialogTests COMMAND PlayParamsDialogTests)
-    set_tests_properties(PlayParamsDialogTests PROPERTIES WORKING_DIRECTORY "${PROJECT_SOURCE_DIR}" TIMEOUT 60)
-endif()
