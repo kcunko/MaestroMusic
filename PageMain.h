@@ -1,11 +1,12 @@
 #pragma once
 
-#include <cstdint>
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <functional>
-#include <stdexcept>
 #include <string>
+#include <utility>
 
-#include "RLEffect.h"
 #include "RLPage.h"
 #include "RLXMLControl.h"
 #include "commands.h"
@@ -14,10 +15,8 @@
 
 class PageMain : public RLPage {
 public:
-    PageMain(
-        r::Rectangle position
-    )
-        : RLPage("MainMenu", position)
+    PageMain(r::Rectangle position, std::function<void()> openPlayground)
+        : RLPage("MainMenu", position), openPlayground(std::move(openPlayground))
     {
         int delta = 0;
         int grid_x = 6;
@@ -45,25 +44,25 @@ public:
 
         menuGridPtr = std::make_shared<RLGridItem>(grid_x, grid_y);
         menuGridPtr->setCellBordersVisible(false);
-        practiceButtonPtr = menuGridPtr->addIconTextButton(
+        menuGridPtr->addIconTextButton(
             1 - delta,
             "Playground.png",
             S("Playground"),
             std::make_shared<CMD>(CMD_PLAYGROUND, S("Playground"), "Playground.png")
         );
-        gameButtonPtr = menuGridPtr->addIconTextButton(
+        menuGridPtr->addIconTextButton(
             2 - delta,
             "Scores.png",
             S("Scores"),
             std::make_shared<CMD>(CMD_SCORES, S("Scores"), "Scores.png")
         );
-        gameButtonPtr = menuGridPtr->addIconTextButton(
+        menuGridPtr->addIconTextButton(
             3 - delta,
             "Theory.png",
             S("Theory"),
             std::make_shared<CMD>(CMD_THEORY, S("Theory"), "Theory.png")
         );
-        gameButtonPtr = menuGridPtr->addIconTextButton(
+        menuGridPtr->addIconTextButton(
             4 - delta,
             "Settings.png",
             S("Settings"),
@@ -75,90 +74,85 @@ public:
         statusBarPtr = std::make_shared<RLXMLControl>(statusBar);
         addControl(statusBarPtr, RLPlacement::PL_BOTTOM);
 
-        practiceEffectId = "flip-main-menu-practice-" +
-                           std::to_string(reinterpret_cast<std::uintptr_t>(practiceButtonPtr.get()));
-        gameEffectId = "flip-main-menu-game-" +
-                       std::to_string(reinterpret_cast<std::uintptr_t>(gameButtonPtr.get()));
-
+        panels = {{{titleBannerPtr, 1.18}, {messageTitleBannerPtr, 0.99},
+            {menuGridPtr, 0.99}, {statusBarPtr, 0.99}}};
         recalcPositions();
-        startEntranceEffects();
+        capturePanelHeights();
+        openedAt = r::GetTime();
+        updateAnimation();
+    }
+
+    ~PageMain() override
+    {
+        titleBannerPtr->releaseRenderResources();
+        messageTitleBannerPtr->releaseRenderResources();
+        statusBarPtr->releaseRenderResources();
+    }
+
+    void setPosition(r::Rectangle position) override
+    {
+        RLPage::setPosition(position);
+        capturePanelHeights();
+        updateAnimation();
     }
 
     CMDPtr processCommands() override
     {
-        const CMDPtr command = menuGridPtr->processCommands();
-        if (!command || navigationInProgress) {
-            return nullptr;
+        const auto command = menuGridPtr->processCommands();
+        if (command && command->id == CMD_PLAYGROUND && !closing) {
+            closing = true;
+            closingAt = r::GetTime();
         }
-
-        if (command->id == CMD_PLAYGROUND) {
-        } else if (command->id == CMD_SCORES) {
-        } else if (command->id == CMD_THEORY) {
-        } else if (command->id == CMD_SETTINGS) {
-        }
-
+        updateAnimation();
         return nullptr;
     }
 
 private:
-    void startEntranceEffects()
+    struct Panel {
+        RLBaseControlPtr control;
+        double duration;
+        float fullHeight = 0;
+    };
+
+    void capturePanelHeights()
     {
-        startUnfoldEffect("MainMenu-unfoldtitle2nd", titleBannerPtr->drawRectPtr, 1180);
-        startUnfoldEffect(
-            "MainMenu-unfoldmessagetitle2nd",
-            messageTitleBannerPtr->drawRectPtr,
-            990
-        );
-        startUnfoldEffect("MainMenu-unfoldmath2nd", menuGridPtr->drawRectPtr, 990);
-        startUnfoldEffect("MainMenu-unfoldstatus2nd", statusBarPtr->drawRectPtr, 990);
+        for (auto& panel : panels) panel.fullHeight = panel.control->drawRectPtr->height;
     }
 
-    void startUnfoldEffect(
-        const std::string& effectId,
-        const RectanglePtr& drawRectPtr,
-        int durationMs
-    )
+    void updateAnimation()
     {
-        effectsmanager.effects.erase(effectId);
-
-        RLEffectPtr effect = std::make_shared<RLEffect>(ACCELERATED);
-        effect->unfoldTop(drawRectPtr, durationMs);
-        effectsmanager.add(effectId, effect, [](const std::string&) {});
+        const auto now = r::GetTime();
+        bool allClosed = closing;
+        for (const auto& panel : panels) {
+            const double elapsed = closing
+                ? std::min(closingAt - openedAt, panel.duration) - (now - closingAt)
+                : now - openedAt;
+            // Same doubling per frame as the accelerated unfold, evaluated
+            // against elapsed time so a click can reverse it in place.
+            const double progress = std::clamp(elapsed, 0.0, panel.duration);
+            const auto fps = std::max(1, syssettings.getInt("FPS"));
+            const double fraction = (std::exp2(progress * fps) - 1) /
+                (std::exp2(panel.duration * fps) - 1);
+            auto& rectangle = *panel.control->drawRectPtr;
+            rectangle.height = panel.fullHeight * static_cast<float>(fraction);
+            allClosed &= progress == 0;
+        }
+        if (allClosed && !transitionRequested) {
+            transitionRequested = true;
+            openPlayground();
+        }
     }
 
-    void startNavigation(
-        const RLDrawItemPtr& button,
-        const std::string& effectId,
-        const std::function<void()>& openPage
-    )
-    {
-        navigationInProgress = true;
-        effectsmanager.effects.erase(effectId);
-
-        RLEffectPtr effect = std::make_shared<RLFlipAndRollEffect>(
-            button->getFlipAnglePtr(),
-            button->getFlipActivePtr(),
-            500,
-            10.0f
-        );
-        effectsmanager.add(
-            effectId,
-            effect,
-            [openPage](const std::string&) {
-                openPage();
-            }
-        );
-    }
-
+    std::function<void()> openPlayground;
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;
     RLGridItemPtr menuGridPtr;
     RLXMLControlPtr statusBarPtr;
-    RLDrawItemPtr practiceButtonPtr;
-    RLDrawItemPtr gameButtonPtr;
-    std::string practiceEffectId;
-    std::string gameEffectId;
-    bool navigationInProgress = false;
+    std::array<Panel, 4> panels{};
+    double openedAt = 0;
+    double closingAt = 0;
+    bool closing = false;
+    bool transitionRequested = false;
 };
 
 typedef std::shared_ptr<PageMain> PageMainMenuPtr;

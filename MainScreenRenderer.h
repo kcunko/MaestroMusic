@@ -16,18 +16,12 @@ public:
 protected:
     void initializePages() override;
 
-    void initializePracticePages();
-
-    void initializeGamePage();
-
 private:
-    void handleGameCommand(CmdID command);
-    void startSoloGame();
-    void startMultiplayerGame(bool bTeams = false);
-    void requestMainMenu();
+    enum class PageRequest { None, MainMenu, Playground };
+    void initializePlayground();
     void replacePages();
 
-    bool mainMenuRequested = false;
+    PageRequest pendingPage = PageRequest::None;
 };
 
 

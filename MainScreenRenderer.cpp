@@ -4,32 +4,32 @@
 
 #include "MainScreenRenderer.h"
 #include "PageMain.h"
+#include "RLAudioPlaygroundPage.h"
 
 void MainScreenRenderer::initializePages() {
     replacePages();
 
     auto pPtr = std::make_shared<PageMain>(
-        r::Rectangle{0, 0, float(screenW), float(screenH)}
+        r::Rectangle{0, 0, float(screenW), float(screenH)},
+        [this] { pendingPage = PageRequest::Playground; }
     );
     addPage(pPtr);
 }
 
-void MainScreenRenderer::handleGameCommand(CmdID command)
-{
+void MainScreenRenderer::initializePlayground() {
+    replacePages();
+    addPage(std::make_shared<RLAudioPlaygroundPage>(
+        r::Rectangle{0, 0, float(screenW), float(screenH)},
+        [this] { pendingPage = PageRequest::MainMenu; }
+    ));
 }
-
 
 bool MainScreenRenderer::preDraw() {
-    if (mainMenuRequested) {
-        mainMenuRequested = false;
-        initializePages();
-    }
-
+    const auto request = pendingPage;
+    pendingPage = PageRequest::None;
+    if (request == PageRequest::MainMenu) initializePages();
+    if (request == PageRequest::Playground) initializePlayground();
     return ScreenRenderer::preDraw();
-}
-
-void MainScreenRenderer::requestMainMenu() {
-    mainMenuRequested = true;
 }
 
 void MainScreenRenderer::shutdown() {

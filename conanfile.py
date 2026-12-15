@@ -16,13 +16,15 @@ class ExampleRecipe(ConanFile):
 
     def requirements(self):
         self.requires("raylib/5.5")
-        self.requires("boost/1.86.0")
-        self.requires("miniaudio/0.11.21")
+        self.requires("boost/1.88.0")
+        self.requires("miniaudio/0.11.22")
         self.requires("stb/cci.20240531")
-        self.requires("openssl/3.1.4")
+        self.requires("openssl/3.5.10")
         self.requires("zlib/1.3")
-        self.requires("cryptopp/8.7.0")
-        #self.requires("qr-code-generator/1.8.0")
+        self.requires("cryptopp/8.9.0")
+        self.requires("ffmpeg/7.1.5")
+        self.requires("libcurl/8.23.0")
+        self.requires("qr-code-generator/1.8.0")
         #self.requires("pdfium/95.0.4629")
 
     def layout(self):

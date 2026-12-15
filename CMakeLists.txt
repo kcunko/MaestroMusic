@@ -37,6 +37,9 @@ find_package(boost REQUIRED)
 find_package(Threads REQUIRED)
 find_package(stb REQUIRED)
 find_package( miniaudio REQUIRED )
+find_package(ffmpeg CONFIG REQUIRED)
+find_package(CURL CONFIG REQUIRED)
+find_package(qr-code-generator CONFIG REQUIRED)
 
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
@@ -52,7 +55,6 @@ include_directories(
         ${OpenSSL_INCLUDE_DIRS}
         ${cryptopp_INCLUDE_DIRS}
         ${Boost_INCLUDE_DIR}
-        ${miniaudio_INCLUDE_DIR}
 )
 
 # Creates and names a library, sets it as either STATIC
@@ -72,6 +74,9 @@ add_executable(${CMAKE_PROJECT_NAME}
         # List C/C++ source files with relative paths to this CMakeLists.txt.
         main.cpp
         MainScreenRenderer.cpp
+        RLAudioPlaygroundPage.cpp
+        template/helpers/AudioInputAnalysis.cpp
+        template/helpers/AudioMonitor.cpp
         template/winsrc/DeviceEnumerator.cpp
         template/helpers/helpers.cpp
         #template/helpers/native-lib.cpp
@@ -81,6 +86,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/ScreenRenderer.cpp
         template/rlcontrols/RLListBrowser.cpp
         template/rlcontrols/RLPage.cpp
+        template/rlcontrols/RLAudioInCrontrol.cpp
 )
 
 if(WIN32)
@@ -109,9 +115,12 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         # List libraries link to the target library
         raylib
         cryptopp::cryptopp
-        #miniaudio::miniaudio
+        miniaudio::miniaudio
         boost::boost
         openssl::openssl
+        ffmpeg::ffmpeg
+        CURL::libcurl
+        qr-code-generator::qr-code-generator
         Threads::Threads
         ws2_32
         iphlpapi
@@ -119,3 +128,18 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         #log
         #GLESv2 EGL
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(AudioInputAnalysisTests
+        tests/AudioInputAnalysisTests.cpp
+        template/helpers/AudioInputAnalysis.cpp
+    )
+    target_link_libraries(AudioInputAnalysisTests PRIVATE ffmpeg::avutil)
+    set_target_properties(AudioInputAnalysisTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests"
+    )
+    add_test(NAME AudioInputAnalysis COMMAND AudioInputAnalysisTests)
+endif()

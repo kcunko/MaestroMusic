@@ -1,3 +1,30 @@
 ID;EN;HR
 MainMenuCaption;;Sviraj, uči muzičku teoriju, organiziraj svoje note i nastupe, dijeli note sa svojim bendom u živo na gaži.
+Playground;Playground;Vježbaonica
+AudioTempoDown;-;-
+AudioTempoUp;+;+
+AudioBpm;BPM;BPM
+AudioSplitGraphs;Split graphs;Razdvoji grafove
+AudioOverlapGraphs;Overlap graphs;Preklopi grafove
+AudioMonitorOutput;Monitor output;Izlaz za slušanje
+AudioSelectOutput;Choose an audio output;Odaberi audio izlaz
+AudioOutputUnavailable;Audio output unavailable;Audio izlaz nije dostupan
+AudioWaitingForSignal;Waiting for an input signal;Čekanje na ulazni signal
+AudioNoInputs;No audio input available;Nema dostupnih audio ulaza
+AudioMuteInput;Mute this input;Utišaj ovaj ulaz
+AudioUnmuteInput;Unmute this input;Uključi ovaj ulaz
+AudioHertz;Hz;Hz
+AudioSeconds;s;s
+PitchC;C;C
+PitchCSharp;C#;C#
+PitchD;D;D
+PitchDSharp;D#;D#
+PitchE;E;E
+PitchF;F;F
+PitchFSharp;F#;F#
+PitchG;G;G
+PitchGSharp;G#;G#
+PitchA;A;A
+PitchASharp;A#;A#
+PitchB;B;H
 
