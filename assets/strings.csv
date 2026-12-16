@@ -27,4 +27,11 @@ PitchGSharp;G#;G#
 PitchA;A;A
 PitchASharp;A#;A#
 PitchB;B;H
+AudioMeter24;2/4;2/4
+AudioMeter34;3/4;3/4
+AudioMeter44;4/4;4/4
+AudioMeter38;3/8;3/8
+AudioMeter68;6/8;6/8
+AudioMeter98;9/8;9/8
+AudioScoreUnavailable;Score rendering unavailable;Prikaz partiture nije dostupan
 

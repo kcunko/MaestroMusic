@@ -25,6 +25,7 @@ class ExampleRecipe(ConanFile):
         self.requires("ffmpeg/7.1.5")
         self.requires("libcurl/8.23.0")
         self.requires("qr-code-generator/1.8.0")
+        self.requires("lunasvg/3.5.0", options={"shared": False})
         #self.requires("pdfium/95.0.4629")
 
     def layout(self):

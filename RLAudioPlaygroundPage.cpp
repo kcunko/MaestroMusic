@@ -6,6 +6,7 @@
 #include "SysParams.h"
 
 #include <boost/property_tree/detail/xml_parser_utils.hpp>
+#include <filesystem>
 #include <map>
 #include <utility>
 
@@ -71,6 +72,9 @@ public:
                 row.card = card;
                 row.active = true;
             }
+            for (auto& [id, row] : rows) {
+                if (!row.active) row.card->cancelScrollGesture();
+            }
             activeCount = next.size();
             targetShare = activeCount ? 1.0f / activeCount : 0.0f;
             *layoutProgress = {};
@@ -125,6 +129,55 @@ public:
 
     CMDPtr processCommands() override { return nullptr; }
 
+    bool preDrawOverlay(r::Vector2 offset) override
+    {
+        return forVisibleCards(offset, [](Row& row, r::Vector2 position) {
+            return row.card->preDrawOverlay(position);
+        });
+    }
+
+    void drawOverlay(r::Vector2 offset) override
+    {
+        forVisibleCards(offset, [](Row& row, r::Vector2 position) {
+            row.card->drawOverlay(position);
+            return false;
+        });
+    }
+
+    bool processOverlayGesture(gestureDataPtr gesture, r::Vector2 offset) override
+    {
+        return forVisibleCards(offset, [&](Row& row, r::Vector2 position) {
+            return row.card->processOverlayGesture(gesture, position);
+        });
+    }
+
+    bool processOverlayMouseWheel(float delta, r::Vector2 mouse, r::Vector2 offset) override
+    {
+        return forVisibleCards(offset, [&](Row& row, r::Vector2 position) {
+            return row.card->processOverlayMouseWheel(delta, mouse, position);
+        });
+    }
+
+    bool processOverlayInput(const RLInputData& input) override
+    {
+        return forVisibleCards({}, [&](Row& row, r::Vector2) {
+            return row.card->processOverlayInput(input);
+        });
+    }
+
+    bool hasScrollCapture() const override
+    {
+        return std::any_of(rows.begin(), rows.end(), [](const auto& entry) {
+            return entry.second.active && entry.second.card->hasScrollCapture();
+        });
+    }
+
+    void cancelScrollGesture() override
+    {
+        for (auto& entry : rows) entry.second.card->cancelScrollGesture();
+        RLBaseControl::cancelScrollGesture();
+    }
+
 private:
     struct Row {
         std::shared_ptr<RLAudioInCrontrol> card;
@@ -132,6 +185,19 @@ private:
         float startShare = 0;
         bool active = false;
     };
+
+    template<typename Action>
+    bool forVisibleCards(r::Vector2 offset, Action action)
+    {
+        bool result = false;
+        for (auto& entry : rows) {
+            auto& row = entry.second;
+            if (row.active && row.bounds.height > 0) {
+                result |= action(row, {offset.x + row.bounds.x, offset.y + row.bounds.y});
+            }
+        }
+        return result;
+    }
 
     float share(const Row& row) const
     {
@@ -272,11 +338,13 @@ struct RLAudioPlaygroundPage::Content {
         AudioInputList::Controls cards;
         for (const auto& stream : snapshot->inputs) {
             const auto& id = stream.device.id;
+            const auto score = scoreFor(id);
             auto card = inputList->findCard(id);
             if (!card) {
                 card = std::make_shared<RLAudioInCrontrol>(stream.device.name,
-                    [this, id](bool enabled) { setMonitoring(id, enabled); });
+                    [this, id](bool enabled) { setMonitoring(id, enabled); }, score, engraver);
             }
+            score->setTempo(tempo, stream.sampleFrame);
             const auto state = monitoring.find(id);
             card->update(std::shared_ptr<const audio::InputAnalysis>(snapshot, &stream.analysis),
                 split, state == monitoring.end() || state->second, tempo, historySeconds);
@@ -285,18 +353,32 @@ struct RLAudioPlaygroundPage::Content {
         inputList->update(cards, S(snapshot->captureAvailable ? "AudioWaitingForSignal" : "AudioNoInputs"));
     }
 
+    std::shared_ptr<audio::LiveScore> scoreFor(const std::string& id)
+    {
+        auto& score = scores[id];
+        if (!score) {
+            score = std::make_shared<audio::LiveScore>();
+            score->setTempo(tempo, 0);
+        }
+        return score;
+    }
+
     int historySeconds = historySetting();
     int tempo = tempoSetting();
     bool split = false;
     std::string outputId = syssettings.getStr(sysparams::audioOutputKey);
     OutputState outputState = OutputState::Unselected;
     audio::AudioMonitor monitor{historySeconds, outputId};
+    std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
+        (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
     std::function<void()> goBack;
     std::shared_ptr<RLXMLControl> toolbar;
     std::shared_ptr<RLXMLControl> outputPicker;
     std::shared_ptr<AudioInputList> inputList = std::make_shared<AudioInputList>();
     std::vector<audio::AudioDevice> outputs;
     std::map<std::string, bool> monitoring;
+    std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
+    std::vector<audio::InputNoteEvent> noteEvents;
 };
 
 RLAudioPlaygroundPage::RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack)
@@ -338,7 +420,8 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         }
     }
 
-    const auto snapshot = content->monitor.snapshot();
+    const auto snapshot = content->monitor.readNotation(content->noteEvents);
+    for (const auto& entry : content->noteEvents) content->scoreFor(entry.deviceId)->apply(entry.note);
     if (content->outputs != snapshot->outputs || content->outputState != snapshot->outputState) {
         content->outputs = snapshot->outputs;
         content->outputState = snapshot->outputState;

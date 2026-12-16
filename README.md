@@ -143,3 +143,21 @@ team when required) to view either table for the active configuration.
 
 Build with `cmake --build build/build --config Debug`, then run
 `ctest --test-dir build/build -C Debug --output-on-failure`.
+
+## Live notation on Windows
+
+The audio playground links to the Verovio 6.4.1 DLL. CMake fetches the source
+and copies the DLL, `verovio-data/` and `verovio-licenses/` beside the executable.
+Keep those files together when distributing the application. The matching
+Verovio source is available from the
+[6.4.1 release](https://github.com/rism-digital/verovio/releases/tag/version-6.4.1).
+
+LunaSVG requires a C++17 Conan package. If the Windows host profile still
+defaults to C++14, apply the setting to LunaSVG while installing dependencies.
+
+```powershell
+conan install . -pr:b=debug -pr:h=debug -s:h 'lunasvg/*:compiler.cppstd=17' --build=missing -of=build
+cmake --preset conan-default
+cmake --build --preset conan-debug
+ctest --preset conan-debug --output-on-failure
+```

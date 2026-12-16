@@ -5,4 +5,6 @@
 - Za snimanje postavki ako je moguće koristi syssettings objekt, osim ako se ne traži drugačije
 - Sve tekstove treba držati unutar strings.csv unutar assets foldera višejezično
 - Kada kreiraš ikone nazovi ih po tome što je unutra, ne po funkcionalnosti za koju se koriste, npr. ako za mrežni setup tražim olovku za editiranje postavki napravi ikonu koja se zove "pencil" a ne "network-edit-pencil". Pokušaj iste ikone koristiti za različite dijelove koda da ne generiraš iste nove.
-- Nastoji dimenzije padding-a, margina, širine i visine objekata i sl. na GUI-u izražavati u postocima koristeći relativnu "sc" oznaku umjesto "px" 
+- Nastoji dimenzije padding-a, margina, širine i visine objekata i sl. na GUI-u izražavati u postocima koristeći relativnu "sc" oznaku umjesto "px"
+- Sve tranzicije layoutova trebaju biti glatke i kontinuirane, koristeći RLEffect transformacije.
+- Za efekte, animacije i tranzicije pokušaj koristiti postojeće RLEffect izvedene klase u rlcontrols, a ako ne postoji traženi efekt dodaj ga implementiraj na isti način kako su izvedeni postojeći efekti

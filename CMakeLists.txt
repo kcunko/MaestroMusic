@@ -40,9 +40,16 @@ find_package( miniaudio REQUIRED )
 find_package(ffmpeg CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
 find_package(qr-code-generator CONFIG REQUIRED)
+find_package(lunasvg CONFIG REQUIRED)
 
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
+include(cmake/Verovio.cmake)
+
+if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
+endif()
+if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE)
+    set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_RELEASE "${PROJECT_SOURCE_DIR}")
+endif()
 
 #set(CMAKE_SHARED_LINKER_FLAGS "${CMAKE_SHARED_LINKER_FLAGS} -u ANativeActivity_onCreate")
 
@@ -77,6 +84,8 @@ add_executable(${CMAKE_PROJECT_NAME}
         RLAudioPlaygroundPage.cpp
         template/helpers/AudioInputAnalysis.cpp
         template/helpers/AudioMonitor.cpp
+        template/helpers/LiveScore.cpp
+        template/helpers/VerovioScoreRenderer.cpp
         template/winsrc/DeviceEnumerator.cpp
         template/helpers/helpers.cpp
         #template/helpers/native-lib.cpp
@@ -87,6 +96,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/RLListBrowser.cpp
         template/rlcontrols/RLPage.cpp
         template/rlcontrols/RLAudioInCrontrol.cpp
+        template/rlcontrols/RLScoreStaff.cpp
 )
 
 if(WIN32)
@@ -121,6 +131,8 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         ffmpeg::ffmpeg
         CURL::libcurl
         qr-code-generator::qr-code-generator
+        verovio
+        lunasvg::lunasvg
         Threads::Threads
         ws2_32
         iphlpapi
@@ -128,6 +140,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         #log
         #GLESv2 EGL
 )
+maestro_copy_verovio(${CMAKE_PROJECT_NAME})
 
 include(CTest)
 if(BUILD_TESTING)
@@ -142,4 +155,18 @@ if(BUILD_TESTING)
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests"
     )
     add_test(NAME AudioInputAnalysis COMMAND AudioInputAnalysisTests)
+
+    add_executable(LiveScoreTests
+        tests/LiveScoreTests.cpp
+        template/helpers/LiveScore.cpp
+        template/helpers/VerovioScoreRenderer.cpp
+    )
+    target_link_libraries(LiveScoreTests PRIVATE verovio lunasvg::lunasvg Threads::Threads)
+    set_target_properties(LiveScoreTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests"
+    )
+    maestro_copy_verovio(LiveScoreTests)
+    add_test(NAME LiveScore COMMAND LiveScoreTests)
+    set_tests_properties(LiveScore PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
 endif()
