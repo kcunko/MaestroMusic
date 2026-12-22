@@ -92,6 +92,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/helpers/VerovioScoreRenderer.cpp
         template/helpers/AudioInput.cpp
         template/helpers/AudioRecording.cpp
+        template/helpers/AudioRecordingAnalysis.cpp
         template/helpers/LocalVideoDevices.cpp
         template/helpers/FFmpegVideoCapture.cpp
         template/helpers/CameraPreview.cpp
@@ -184,6 +185,9 @@ if(BUILD_TESTING)
     add_executable(StreamMediaTests
         tests/StreamMediaTests.cpp
         template/helpers/AudioRecording.cpp
+        template/helpers/AudioRecordingAnalysis.cpp
+        template/helpers/AudioInputAnalysis.cpp
+        template/helpers/LiveScore.cpp
         template/helpers/FFmpegVideoCapture.cpp
     )
     target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio ffmpeg::ffmpeg opencv_core)

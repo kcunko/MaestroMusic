@@ -56,3 +56,74 @@ AudioPlaybackError;Playback unavailable. Select an available output.;Reprodukcij
 AudioEraseError;Could not delete recording;Brisanje snimke nije uspjelo
 CameraOpening;Opening camera;Otvaranje kamere
 CameraUnavailable;Camera unavailable;Kamera nije dostupna
+AudioShowNotes;Show notes;Prikaži note
+AudioHideNotes;Hide notes;Sakrij note
+AudioShowTuner;Show chromatic tuner;Prikaži kromatski štimer
+AudioHideTuner;Hide chromatic tuner;Sakrij kromatski štimer
+AudioFilters;Audio filters;Audio filtri
+AudioActiveFilters;Active filters;Aktivni filtri
+AudioNoActiveFilters;No active filters;Nema aktivnih filtera
+AudioAvailableFilters;Available filters;Dostupni filtri
+AudioNoAvailableFilters;No available filters;Nema dostupnih filtera
+AudioActivateFilter;Activate;Aktiviraj
+AudioDeactivateFilter;Deactivate;Deaktiviraj
+AudioFilterPlus;+;+
+AudioNewFilter;New filter;Novi filtar
+AudioFilterClose;Close;Zatvori
+AudioFilterCancel;Cancel;Otkaži
+AudioFilterNext;Next;Dalje
+AudioFilterSave;Save;Snimi
+AudioFilterRetry;Try again;Pokušaj ponovno
+AudioEnterLowestNote;Set the lowest note;Zadaj najnižu notu
+AudioEnterHighestNote;Set the highest note;Zadaj najvišu notu
+AudioRepeatNote;Play the same note three times or enter it with its octave (A4):;Odsviraj istu notu tri puta ili je upiši s oktavom (A4):
+AudioChooseLiveInput;Choose a live input;Odaberi živi ulaz
+AudioEnterFilterName;Enter the filter name;Upiši naziv filtra
+AudioInvalidFilterNote;Enter a valid note with its octave (A4).;Upiši valjanu notu s oktavom (A4).
+AudioInvalidFilterRange;The highest note must be at or above the lowest note.;Najviša nota mora biti jednaka najnižoj ili viša od nje.
+AudioInvalidFilterName;Enter a filter name.;Upiši naziv filtra.
+AudioFilterSaveFailed;Could not save the filters.;Spremanje filtara nije uspjelo.
+AudioRecalculatingNotes;Recalculating notes with the new filter...;Rekalkuliram note sa novim filterom...
+AudioRecalculateFailed;Could not recalculate notes for this recording.;Rekalkuliranje nota ove snimke nije uspjelo.
+ChordMajor;major;dur
+ChordMinor;minor;mol
+ChordDiminished;diminished;smanjeni
+ChordAugmented;augmented;povećani
+ChordSus2;sus2;sus2
+ChordSus4;sus4;sus4
+ChordSix;major 6;dur 6
+ChordMinorSix;minor 6;mol 6
+ChordSixNine;major 6/9;dur 6/9
+ChordMinorSixNine;minor 6/9;mol 6/9
+ChordSeven;dominant 7;dominantni 7
+ChordMajorSeven;major 7;dur maj7
+ChordMinorSeven;minor 7;mol 7
+ChordMinorMajorSeven;minor maj7;mol maj7
+ChordDiminishedSeven;diminished 7;smanjeni 7
+ChordHalfDiminished;half-diminished 7;polusmanjeni 7
+ChordAugmentedSeven;augmented 7;povećani 7
+ChordAugmentedMajorSeven;augmented maj7;povećani maj7
+ChordSevenSus2;7sus2;7sus2
+ChordSevenSus4;7sus4;7sus4
+ChordAddNine;major add9;dur add9
+ChordMinorAddNine;minor add9;mol add9
+ChordAddEleven;major add11;dur add11
+ChordMinorAddEleven;minor add11;mol add11
+ChordNine;dominant 9;dominantni 9
+ChordMajorNine;major 9;dur maj9
+ChordMinorNine;minor 9;mol 9
+ChordEleven;dominant 11;dominantni 11
+ChordMajorEleven;major 11;dur maj11
+ChordMinorEleven;minor 11;mol 11
+ChordThirteen;dominant 13;dominantni 13
+ChordMajorThirteen;major 13;dur maj13
+ChordMinorThirteen;minor 13;mol 13
+ChordSevenFlatFive;7(b5);7(b5)
+ChordSevenFlatNine;7(b9);7(b9)
+ChordSevenSharpNine;7(#9);7(#9)
+ChordSevenSharpEleven;7(#11);7(#11)
+ChordSevenFlatThirteen;7(b13);7(b13)
+ChordSevenFlatNineSharpFive;7(b9 #5);7(b9 #5)
+ChordSevenSharpNineSharpFive;7(#9 #5);7(#9 #5)
+ChordSevenFlatNineFlatFive;7(b9 b5);7(b9 b5)
+ChordSevenSharpNineFlatFive;7(#9 b5);7(#9 b5)

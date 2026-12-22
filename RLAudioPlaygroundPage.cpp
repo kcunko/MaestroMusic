@@ -2,7 +2,9 @@
 
 #include "AudioMonitor.h"
 #include "LocalDate.h"
+#include "PitchFilters.h"
 #include "RLAudioInCrontrol.h"
+#include "RLCenteredXMLDialog.h"
 #include "RLStreamLayout.h"
 #include "RLVideoStream.h"
 #include "SysParams.h"
@@ -13,6 +15,7 @@
 #include <filesystem>
 #include <iomanip>
 #include <locale>
+#include <limits>
 #include <sstream>
 #include <set>
 
@@ -20,6 +23,9 @@ namespace {
 
 constexpr r::Color pageBackground{10, 17, 29, 255};
 enum PlaygroundCommand { Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown };
+enum FilterCommand { FilterDone = 300, FilterNew, FilterNext, FilterSave, FilterRetry, FilterRow = 400 };
+enum class FilterStep { Catalog, Low, High, Name, Progress, Failed };
+constexpr int filterPlacement = RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED;
 using AudioAction = audio::AudioMonitor::Action;
 using Button = RLStreamActions::Button;
 
@@ -27,6 +33,82 @@ std::string xmlText(const std::string& value)
 {
     return boost::property_tree::xml_parser::encode_char_entities(value);
 }
+
+audio::MonitorPitchMasks monitorMasks(const audio::PitchFilters& filters)
+{
+    audio::MonitorPitchMasks masks;
+    for (const auto& [id, selected] : filters.channels) {
+        if (id.rfind("input:", 0) == 0) masks.inputs.emplace(id.substr(6), filters.mask(id));
+        if (id.rfind("recording:", 0) == 0) masks.recordings.emplace(id.substr(10), filters.mask(id));
+    }
+    return masks;
+}
+
+Button statusButton(const char* icon, const char* label, bool active)
+{
+    return {icon, label, active, true, true};
+}
+
+class PitchFilterDialog : public RLCenteredXMLDialog {
+public:
+    PitchFilterDialog() : RLCenteredXMLDialog("<div/>", 0, 0,
+        RLDrawItem::parse_dimensions("72sc", nullptr, RLScreenScaleAxis::Width), 0)
+    {
+        setCommandClosePredicate([](const auto&) { return false; });
+        const auto frame = getMessageParams();
+        *frame->bgcolor = {22, 37, 56, 255};
+        frame->border_color = {72, 103, 134, 255};
+    }
+
+    ~PitchFilterDialog() override
+    {
+        getXMLControl()->releaseRenderResources();
+        if (drawTexture.id) r::UnloadRenderTexture(drawTexture);
+    }
+
+    void updateTuner(std::shared_ptr<const audio::InputAnalysis> input, bool show)
+    {
+        showTuner = show;
+        bNeedsRender |= tuner.update(std::move(input), true);
+    }
+
+    bool preDraw(r::Vector2 offset) override
+    {
+        if (showTuner) bNeedsRender |= tuner.advance();
+        return RLCenteredXMLDialog::preDraw(offset);
+    }
+
+    bool processMouseWheel(float delta, r::Vector2 point, r::Vector2 offset) override
+    {
+        if (showTuner && r::CheckCollisionPointRec(point, getContentScreenBounds(offset)) &&
+                tuner.scroll(delta, point, getXMLControl()->namedItemBounds("tuner", getContentScreenOffset(offset)))) {
+            bNeedsRender = true;
+            return true;
+        }
+        return RLCenteredXMLDialog::processMouseWheel(delta, point, offset);
+    }
+
+    bool processInput(const RLInputData& input) override
+    {
+        if (input.cancel) {
+            dismissed = true;
+            return true;
+        }
+        return RLCenteredXMLDialog::processInput(input);
+    }
+
+    bool dismissed = false;
+
+protected:
+    void drawAdditionalContent(r::Vector2 origin) override
+    {
+        if (showTuner) tuner.draw(getXMLControl()->namedItemBounds("tuner", origin));
+    }
+
+private:
+    RLAnalogTuner tuner;
+    bool showTuner = false;
+};
 
 int historySetting()
 {
@@ -163,8 +245,8 @@ struct RLAudioPlaygroundPage::Content {
     using OutputState = audio::MonitorSnapshot::OutputState;
     using Error = audio::MonitorSnapshot::Error;
 
-    explicit Content(std::function<void()> goBack)
-        : goBack(std::move(goBack)),
+    explicit Content(RLAudioPlaygroundPage& page, std::function<void()> goBack)
+        : page(page), goBack(std::move(goBack)),
           toolbar(std::make_shared<RLXMLControl>("<div/>")),
           settingsBar(std::make_shared<PlaygroundSettings>("<div/>")),
           panel(std::make_shared<RLStreamLayout>(toolbar, settingsBar,
@@ -172,6 +254,7 @@ struct RLAudioPlaygroundPage::Content {
               [this](const auto& id, const auto& anchor, bool before) { reorder(id, anchor, before); },
               pageBackground))
     {
+        for (auto& pref : preferences) if (pref.id.rfind("video:", 0) == 0) pref.hidden = true;
         settingsBar->finishEdit = [this](bool commit, bool blur) { finishEdit(commit, blur); };
         panel->onLeaveFooter = [this] { if (settingsOpen) finishEdit(true, true); };
         panel->setFooterVisible(settingsOpen);
@@ -416,12 +499,15 @@ struct RLAudioPlaygroundPage::Content {
             for (auto& [index, device] : scan->devices) {
                 const auto key = "video:" + (device.sourceIdentity.empty() ? device.devicePath : device.sourceIdentity);
                 remember(key, device.deviceName, true);
+                if (!cameraDevices.count(key)) find(key)->hidden = true;
                 next.emplace(key, std::move(device));
             }
             if (!scan->includesCsi) {
                 for (auto& [id, device] : cameraDevices) if (device.devicePath.rfind("libcamera:", 0) == 0)
                     next.emplace(id, std::move(device));
             }
+            for (const auto& [id, device] : cameraDevices)
+                if (!next.count(id)) hide(id, true);
             cameraDevices.swap(next);
         }
 
@@ -438,6 +524,7 @@ struct RLAudioPlaygroundPage::Content {
             if (!recordings.count(*it)) {
                 if (const auto row = find(*it); row != preferences.end()) preferences.erase(row);
                 savedCards.erase(*it);
+                if (auto next = filters; next.channels.erase(*it)) saveFilters(std::move(next));
                 restored.erase(*it);
                 if (fullscreen == *it) fullscreen.clear();
                 it = deleting.erase(it);
@@ -491,12 +578,15 @@ struct RLAudioPlaygroundPage::Content {
         auto row = entry(pref, signal || pref.pinned || restored.count(pref.id) ||
             hasDraft || recording || saving || fullscreen == pref.id);
         const auto found = audioCards.find(pref.id);
+        if (!row.visible && input) row.hidden = true;
         if (!row.visible && found == audioCards.end()) return row;
         auto& card = audioCards[pref.id];
         if (!card) card = std::make_shared<RLAudioStream>(pref.name, nullptr, scoreFor(inputId), engraver);
         const bool monitored = !monitoring.count(inputId) || monitoring.at(inputId);
         card->setTitle(pref.name);
         card->update(input ? input->analysis : nullptr, split, monitored, tempo, historySeconds);
+        const auto& panels = audioPanels[pref.id];
+        card->setPanels(panels.staff, panels.tuner);
         if (row.visible || row.hidden) {
             card->setActions({
                 {monitored ? "headphones.png" : "crossed-headphones.png", monitored ? "AudioMuteInput" : "AudioUnmuteInput"},
@@ -506,7 +596,10 @@ struct RLAudioPlaygroundPage::Content {
                 {recording ? "red-square.png" : "red-circle.png", recording ? "AudioStopRecording" : "AudioStartRecording",
                     recording, !saving && (recording || (input && input->connected))},
                 {"floppy-disk.png", "AudioSaveRecording", saving, hasDraft && !saving},
-                {"trash-bin.png", "StreamClear", false, input && !saving}},
+                {"trash-bin.png", "StreamClear", false, input && !saving},
+                statusButton("note.png", panels.staff ? "AudioHideNotes" : "AudioShowNotes", panels.staff),
+                statusButton("analog-gauge.png", panels.tuner ? "AudioHideTuner" : "AudioShowTuner", panels.tuner),
+                statusButton("filter.png", "AudioFilters", filters.active(pref.id))},
                 [this, id = pref.id, inputId, monitored, recording](std::size_t action) {
                     switch (action) {
                     case 0:
@@ -519,6 +612,9 @@ struct RLAudioPlaygroundPage::Content {
                     case 4: media(recording ? AudioAction::Stop : AudioAction::Start, inputId); break;
                     case 5: media(AudioAction::Save, inputId); break;
                     case 6: media(AudioAction::Reset, inputId); break;
+                    case 7: audioPanels[id].staff = !audioPanels[id].staff; break;
+                    case 8: audioPanels[id].tuner = !audioPanels[id].tuner; break;
+                    case 9: openFilters(id); break;
                     }
                 });
         }
@@ -529,19 +625,21 @@ struct RLAudioPlaygroundPage::Content {
     RLStreamLayout::Entry savedRow(const Preference& pref, const audio::MonitorRecording& clip)
     {
         auto row = entry(pref, true);
-        auto& saved = savedCards[pref.id];
-        if (!saved.card || (clip.score && saved.score != clip.score)) {
-            saved.score = clip.score ? clip.score : std::make_shared<audio::LiveScore>();
-            saved.card = std::make_shared<RLAudioStream>(pref.name, nullptr, saved.score, engraver);
-        }
-        saved.card->update(clip.analysis, false, true, tempo, historySeconds);
-        saved.card->setTitle(pref.name);
-        saved.card->setRecordingPosition(clip.progress, static_cast<double>(clip.file.frames) / audio::sampleRate);
-        saved.card->setActions({
+        auto& card = savedCards[pref.id];
+        if (!card) card = std::make_shared<RLAudioStream>(pref.name, nullptr, clip.score, engraver);
+        card->setScore(clip.score);
+        card->update(clip.analysis, false, true, tempo, historySeconds);
+        card->setTitle(pref.name);
+        card->setRecordingPosition(clip.progress, static_cast<double>(clip.file.frames) / audio::sampleRate);
+        const bool staff = audioPanels[pref.id].staff;
+        card->setPanels(staff, false);
+        card->setActions({
             {clip.playing ? "parallel-bars.png" : "right-triangle.png", clip.playing ? "AudioPause" : "AudioPlay",
                 clip.playing, !deleting.count(pref.id)},
             {"downward-arrow.png", "StreamHide"}, fullButton(fullscreen == pref.id),
-            {"trash-bin.png", "AudioDeleteRecording", false, !deleting.count(pref.id)}},
+            {"trash-bin.png", "AudioDeleteRecording", false, !deleting.count(pref.id)},
+            statusButton("note.png", staff ? "AudioHideNotes" : "AudioShowNotes", staff),
+            statusButton("filter.png", "AudioFilters", filters.active(pref.id))},
             [this, id = pref.id, source = clip.file.id](std::size_t action) {
                 switch (action) {
                 case 0: media(AudioAction::PlayPause, source); break;
@@ -551,9 +649,11 @@ struct RLAudioPlaygroundPage::Content {
                     deleting.insert(id);
                     media(AudioAction::Erase, source);
                     break;
+                case 4: audioPanels[id].staff = !audioPanels[id].staff; break;
+                case 5: openFilters(id); break;
                 }
             });
-        attach(row, saved.card);
+        attach(row, card);
         return row;
     }
 
@@ -576,6 +676,297 @@ struct RLAudioPlaygroundPage::Content {
             });
         attach(row, card);
         return row;
+    }
+
+    static std::string filterButton(int command, const char* text, const char* tooltip = "",
+        const char* icon = "", bool primary = false)
+    {
+        return strprintf(
+            R"(<button cmd="%d" tooltip-key="%s" icon="%s" icon-height="2sc" height="4.3sc"
+                font="arialbd.ttf" font-size="2sc" padding="0.55sc" margin="0.35sc"
+                bgcolor="%s" default="%s">%s</button>)",
+            command, tooltip, icon, primary ? "47,106,84" : "41,61,83", primary ? "true" : "false",
+            text[0] ? xmlText(S(text)).c_str() : "");
+    }
+
+    static std::string filterText(const char* key, const char* size = "2.3sc")
+    {
+        return strprintf(R"(<text width="100%%" height="%s" font-size="%s" margin-bottom="0.65sc">%s</text>)",
+            size, size, xmlText(S(key)).c_str());
+    }
+
+    static std::string filterTitle(const char* key)
+    {
+        return R"(<tr><td><div margin="1sc" padding="0.55sc" bgcolor="15,28,44">
+            <text width="100%" height="3.3sc" font="arialbd.ttf" font-size="2.8sc">)" +
+            xmlText(S(key)) + "</text></div></td></tr>";
+    }
+
+    void openFilters(const std::string& id)
+    {
+        if (filterDialog) return;
+        filterChannel = id;
+        filterDialog = std::make_shared<PitchFilterDialog>();
+        page.addControl(filterDialog, filterPlacement);
+        page.setModalControl(filterDialog);
+        showFilterStep(FilterStep::Catalog);
+    }
+
+    void closeFilters()
+    {
+        page.removeControl(filterDialog, filterPlacement);
+        filterDialog.reset();
+    }
+
+    bool recordingFilter() const { return filterChannel.rfind("recording:", 0) == 0; }
+
+    bool saveFilters(audio::PitchFilters next)
+    {
+        const auto previous = syssettings.getStr(sysparams::audioFiltersKey);
+        syssettings.set(sysparams::audioFiltersKey, next.encode());
+        if (!syssettings.save()) {
+            syssettings.set(sysparams::audioFiltersKey, previous);
+            return false;
+        }
+        filters = std::move(next);
+        return true;
+    }
+
+    void showFilterStep(FilterStep step)
+    {
+        const auto row = [](const std::string& content) { return "<tr><td>" + content + "</td></tr>"; };
+        filterStep = step;
+        filterDialog->dismissed = false;
+        filterDialog->updateTuner(nullptr, false);
+        std::string xml = R"(<div width="62sc" align="center" bgcolor="22,37,56" textcolor="white"
+            font="arial.ttf" font-size="2.1sc" padding="1.15sc" vscrollbar="true"><table width="100%">)";
+        switch (step) {
+        case FilterStep::Catalog: {
+            filterCommands.clear();
+            xml += filterTitle("AudioFilters");
+            int command = FilterRow;
+            for (const bool active : {true, false}) {
+                std::string list = R"(<table width="100%">)";
+                const int firstCommand = command;
+                for (const auto& [id, filter] : filters.presets) {
+                    if (filters.active(filterChannel, id) != active) continue;
+                    const auto caption = filter.name + "  " + RLAnalogTuner::noteName(filter.low) + " - " +
+                        RLAnalogTuner::noteName(filter.high);
+                    list += R"(<tr><td width="85%"><text height="2.2sc" font-size="2.2sc" padding="0.5sc">)" + xmlText(caption) +
+                        R"(</text></td><td width="15%">)";
+                    list += filterButton(command, active ? "" : "AudioFilterPlus",
+                        active ? "AudioDeactivateFilter" : "AudioActivateFilter", active ? "x.png" : "");
+                    list += "</td></tr>";
+                    filterCommands.emplace(command++, std::make_pair(id, !active));
+                }
+                const bool empty = firstCommand == command;
+                xml += filterTitle(active ? (empty ? "AudioNoActiveFilters" : "AudioActiveFilters") :
+                    (empty ? "AudioNoAvailableFilters" : "AudioAvailableFilters"));
+                if (!empty) xml += row(list + "</table>");
+            }
+            xml += R"(<tr><td padding-top="1sc">)" + filterButton(FilterNew, "AudioNewFilter", "", "", true) +
+                filterButton(FilterDone, "AudioFilterClose") + "</td></tr>";
+            break;
+        }
+        case FilterStep::Low:
+        case FilterStep::High: {
+            repeatedPitch = {};
+            autoEnteredNote.clear();
+            xml += filterTitle(step == FilterStep::Low ? "AudioEnterLowestNote" : "AudioEnterHighestNote");
+            xml += row(R"(<table width="100%"><tr><td width="72%" padding-right="0.8sc">
+                <text width="100%" height="2.5sc" font-size="2.1sc">)" + xmlText(S("AudioRepeatNote")) +
+                R"(</text></td><td width="28%">
+                <input name="filterValue" width="100%" height="6sc" padding="0.55sc" bgcolor="40,59,86"
+                    font="arialbd.ttf" font-size="4.2sc"/>
+                </td></tr></table>)");
+            if (recordingFilter()) {
+                xml += row(R"(<select name="source" width="100%" height="4sc" margin-bottom="0.55sc"
+                    arrow-icon="down-chevron.png" bgcolor="40,59,86" font-size="2.1sc">
+                    <option value="">AudioChooseLiveInput</option></select>)");
+            }
+            xml += row(R"(<text name="tuner" width="100%" height="18sc" margin-bottom="0.5sc"/>)");
+            xml += row(filterButton(FilterNext, "AudioFilterNext", "", "", true) + filterButton(FilterDone, "AudioFilterCancel"));
+            break;
+        }
+        case FilterStep::Name:
+            xml += row(filterText("AudioEnterFilterName", "2.8sc"));
+            xml += row(R"(<input name="filterValue" width="100%" height="4.6sc" padding="0.6sc"
+                bgcolor="40,59,86" font-size="2.1sc"/>)");
+            xml += row(filterButton(FilterSave, "AudioFilterSave", "", "", true) + filterButton(FilterDone, "AudioFilterCancel"));
+            break;
+        case FilterStep::Progress:
+            progressComplete = false;
+            xml += row(filterText("AudioRecalculatingNotes", "2.7sc"));
+            xml += row(R"(<progress name="analysisProgress" width="100%" height="4sc" maxcount="100" pos="0"
+                message="0%" font="arialbd.ttf" font-size="2.1sc" textcolor="white"/>)");
+            break;
+        case FilterStep::Failed:
+            xml += row(filterText("AudioRecalculateFailed"));
+            xml += row(filterButton(FilterRetry, "AudioFilterRetry", "", "", true) + filterButton(FilterDone, "AudioFilterClose"));
+            break;
+        }
+        xml += row(R"(<text name="filterStatus" width="100%" height="2.1sc" font-size="2.1sc"
+            hide-when-empty="true" textcolor="255,175,153"/>)");
+        filterDialog->setXML(xml + "</table></div>");
+        if (step == FilterStep::Low || step == FilterStep::High)
+            filterDialog->updateTuner(nullptr, true);
+    }
+
+    void filterStatus(const char* key)
+    {
+        filterDialog->getXMLControl()->set_text("filterStatus", S(key));
+    }
+
+    void reanalyzeFilter()
+    {
+        showFilterStep(FilterStep::Progress);
+        monitor.reanalyzeRecording(filterChannel.substr(10), filters.mask(filterChannel), ++analysisRevision);
+    }
+
+    void applyFilters(audio::PitchFilters next)
+    {
+        if (!saveFilters(std::move(next))) {
+            filterStatus("AudioFilterSaveFailed");
+            return;
+        }
+        if (recordingFilter()) {
+            reanalyzeFilter();
+        } else {
+            monitor.setInputPitchMask(filterChannel.substr(6), filters.mask(filterChannel));
+            showFilterStep(FilterStep::Catalog);
+        }
+    }
+
+    void handleFilterCommand(int command)
+    {
+        if (command == FilterDone) {
+            if (filterStep == FilterStep::Catalog) closeFilters();
+            else if (filterStep != FilterStep::Progress) showFilterStep(FilterStep::Catalog);
+            return;
+        }
+        if (filterStep == FilterStep::Catalog) {
+            if (command == FilterNew) {
+                calibrationDevices.clear();
+                calibrationSource = recordingFilter() ? "" : filterChannel.substr(6);
+                showFilterStep(FilterStep::Low);
+            } else if (const auto action = filterCommands.find(command); action != filterCommands.end()) {
+                auto next = filters;
+                next.setActive(filterChannel, action->second.first, action->second.second);
+                applyFilters(std::move(next));
+            }
+        } else if (command == FilterNext && (filterStep == FilterStep::Low || filterStep == FilterStep::High)) {
+            const auto pitch = audio::parsePitch(filterDialog->getInputValue("filterValue"), stringmanager.getLang() == "HR");
+            if (!pitch) return filterStatus("AudioInvalidFilterNote");
+            if (filterStep == FilterStep::Low) {
+                filterLow = *pitch;
+                showFilterStep(FilterStep::High);
+            } else if (*pitch >= filterLow) {
+                filterHigh = *pitch;
+                showFilterStep(FilterStep::Name);
+            } else {
+                filterStatus("AudioInvalidFilterRange");
+            }
+        } else if (command == FilterSave && filterStep == FilterStep::Name) {
+            auto name = filterDialog->getInputValue("filterValue");
+            boost::algorithm::trim(name);
+            if (name.empty() || name.find_first_of("\r\n") != std::string::npos)
+                return filterStatus("AudioInvalidFilterName");
+            auto next = filters;
+            int id = 1;
+            if (!next.presets.empty()) {
+                if (next.presets.rbegin()->first == std::numeric_limits<int>::max())
+                    return filterStatus("AudioFilterSaveFailed");
+                id = next.presets.rbegin()->first + 1;
+            }
+            next.presets.emplace(id, audio::PitchFilter{std::move(name), filterLow, filterHigh});
+            next.setActive(filterChannel, id, true);
+            applyFilters(std::move(next));
+        } else if (command == FilterRetry && filterStep == FilterStep::Failed) {
+            reanalyzeFilter();
+        }
+    }
+
+    void updateCalibration(const audio::MonitorSnapshot& snapshot)
+    {
+        const auto xml = filterDialog->getXMLControl();
+        if (recordingFilter()) {
+            std::vector<audio::AudioDevice> devices;
+            for (const auto& input : snapshot.inputs) if (input.connected) devices.push_back(input.device);
+            const auto selector = xml->getDrawItemByName("source");
+            if (devices != calibrationDevices || selector->paramsPtr->options.size() != devices.size() + 1) {
+                xml->cancelScrollGesture();
+                auto& options = selector->paramsPtr->options;
+                options = {{"", "AudioChooseLiveInput", ""}};
+                int selected = 0;
+                for (const auto& device : devices) {
+                    if (device.id == calibrationSource) selected = static_cast<int>(options.size());
+                    options.push_back({device.id, device.name, ""});
+                }
+                selector->setSelectedOption(selected);
+                calibrationDevices = std::move(devices);
+            }
+            const auto picked = selector->getInputValue();
+            if (picked != calibrationSource) {
+                calibrationSource = picked;
+                repeatedPitch = {};
+                if (!autoEnteredNote.empty() && filterDialog->getInputValue("filterValue") == autoEnteredNote)
+                    xml->set_text("filterValue", "");
+                autoEnteredNote.clear();
+            }
+        }
+        const auto input = std::find_if(snapshot.inputs.begin(), snapshot.inputs.end(), [&](const auto& item) {
+            return item.connected && item.device.id == calibrationSource;
+        });
+        if (input == snapshot.inputs.end() || !input->analysis) {
+            repeatedPitch = {};
+            filterDialog->updateTuner(nullptr, true);
+            return;
+        }
+        filterDialog->updateTuner(input->analysis, true);
+        const auto note = repeatedPitch.observe(input->sampleFrame, input->analysis->strongestPeak);
+        const auto value = filterDialog->getInputValue("filterValue");
+        if (note && (value.empty() || value == autoEnteredNote)) {
+            autoEnteredNote = RLAnalogTuner::noteName(*note);
+            xml->set_text("filterValue", autoEnteredNote);
+            xml->set_text("filterStatus", "");
+        }
+    }
+
+    void updateFilterDialog(const audio::MonitorSnapshot& snapshot)
+    {
+        if (!filterDialog) return;
+        if (filterDialog->dismissed) {
+            filterDialog->dismissed = false;
+            handleFilterCommand(FilterDone);
+            return;
+        }
+        if (const auto command = filterDialog->processCommands()) {
+            handleFilterCommand(command->id);
+            return;
+        }
+        if (filterStep == FilterStep::Low || filterStep == FilterStep::High) {
+            updateCalibration(snapshot);
+        } else if (filterStep == FilterStep::Progress) {
+            const auto clip = std::find_if(snapshot.recordings.begin(), snapshot.recordings.end(), [&](const auto& row) {
+                return filterChannel == "recording:" + row.file.id;
+            });
+            using State = audio::MonitorRecording::AnalysisState;
+            if (clip == snapshot.recordings.end() || (clip->analysisRevision == analysisRevision &&
+                    clip->analysisState == State::Failed)) {
+                showFilterStep(FilterStep::Failed);
+            } else if (clip->analysisRevision == analysisRevision) {
+                const auto xml = filterDialog->getXMLControl();
+                if (progressComplete && !xml->getDrawItemByName("analysisProgress")->paramsPtr->progress_transition_active) {
+                    showFilterStep(FilterStep::Catalog);
+                    return;
+                }
+                const bool ready = clip->analysisState == State::Ready;
+                const double fraction = clip->file.frames ? double(clip->analyzedFrames) / clip->file.frames : 0;
+                const int percentage = ready ? 100 : std::clamp(static_cast<int>(fraction * 100), 0, 99);
+                xml->set_progress("analysisProgress", percentage, std::to_string(percentage) + "%");
+                progressComplete = ready;
+            }
+        }
     }
 
     void media(AudioAction action, const std::string& id)
@@ -604,10 +995,7 @@ struct RLAudioPlaygroundPage::Content {
         return true;
     }
 
-    struct SavedCard {
-        std::shared_ptr<RLAudioStream> card;
-        std::shared_ptr<audio::LiveScore> score;
-    };
+    struct Panels { bool staff = false, tuner = false; };
 
     int historySeconds = historySetting();
     int tempo = tempoSetting();
@@ -616,9 +1004,11 @@ struct RLAudioPlaygroundPage::Content {
     bool split = false, settingsOpen = false;
     std::string outputId = syssettings.getStr(sysparams::audioOutputKey);
     OutputState outputState = OutputState::Unselected;
-    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch};
+    audio::PitchFilters filters = audio::PitchFilters::decode(syssettings.getStr(sysparams::audioFiltersKey));
+    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorMasks(filters)};
     std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
         (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
+    RLAudioPlaygroundPage& page;
     std::function<void()> goBack;
     std::shared_ptr<RLXMLControl> toolbar;
     std::shared_ptr<PlaygroundSettings> settingsBar;
@@ -627,7 +1017,8 @@ struct RLAudioPlaygroundPage::Content {
     std::map<std::string, bool> monitoring;
     std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
     std::map<std::string, std::shared_ptr<RLAudioStream>> audioCards;
-    std::map<std::string, SavedCard> savedCards;
+    std::map<std::string, std::shared_ptr<RLAudioStream>> savedCards;
+    std::map<std::string, Panels> audioPanels;
     std::map<std::string, std::shared_ptr<RLVideoStream>> videoCards;
     std::vector<audio::InputNoteEvent> noteEvents;
     std::vector<Preference> preferences = layoutSetting();
@@ -638,11 +1029,20 @@ struct RLAudioPlaygroundPage::Content {
         return scanLocalVideoDevices(csi, previous, false);
     }};
     std::map<std::string, LocalVideoDevice> cameraDevices;
+    std::shared_ptr<PitchFilterDialog> filterDialog;
+    FilterStep filterStep = FilterStep::Catalog;
+    std::string filterChannel, calibrationSource, autoEnteredNote;
+    std::vector<audio::AudioDevice> calibrationDevices;
+    std::map<int, std::pair<int, bool>> filterCommands;
+    audio::RepeatedPitch repeatedPitch;
+    int filterLow = 0, filterHigh = 0;
+    std::uint64_t analysisRevision = 0;
+    bool progressComplete = false;
 };
 
 RLAudioPlaygroundPage::RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack)
     : RLPage("AudioPlayground", position, true, pageBackground),
-      content(std::make_unique<Content>(std::move(goBack)))
+      content(std::make_unique<Content>(*this, std::move(goBack)))
 {
     addControl(content->panel, PL_HMIDDLE | PL_VMIDDLE);
     recalcPositions();
@@ -700,5 +1100,6 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         content->updateSettingsStatus();
     }
     content->sync(*snapshot);
+    content->updateFilterDialog(*snapshot);
     return nullptr;
 }
