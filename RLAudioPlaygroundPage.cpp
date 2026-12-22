@@ -1,4 +1,5 @@
 #include "RLAudioPlaygroundPage.h"
+#include "BasicPitch.h"
 
 #include "AudioMonitor.h"
 #include "LocalDate.h"
@@ -123,6 +124,12 @@ int tempoSetting()
     const int tempo = syssettings.getInt(sysparams::audioTempoKey);
     return tempo >= sysparams::minimumAudioTempo && tempo <= sysparams::maximumAudioTempo
         ? tempo : sysparams::defaultAudioTempo;
+}
+
+int inferenceIntervalSetting()
+{
+    syssettings.setDefault(sysparams::audioInferenceIntervalKey, sysparams::defaultAudioInferenceIntervalMs);
+    return syssettings.getInt(sysparams::audioInferenceIntervalKey);
 }
 
 template<class Value>
@@ -475,11 +482,24 @@ struct RLAudioPlaygroundPage::Content {
     void processNotes()
     {
         for (const auto& event : noteEvents) {
+            if (event.tuner) continue;
             const auto score = scoreFor(event.deviceId);
             if (event.reset) score->clear();
             if (event.tempo) score->setTempo(event.tempo, event.note.frame);
             else score->apply(event.note);
         }
+    }
+
+    void updateTunerInputs(const audio::MonitorSnapshot& snapshot)
+    {
+        std::set<std::string> requested;
+        for (const auto& input : snapshot.inputs) {
+            const auto panel = audioPanels.find("input:" + input.device.id);
+            if (panel != audioPanels.end() && panel->second.tuner) requested.insert(input.device.id);
+        }
+        if (filterDialog && (filterStep == FilterStep::Low || filterStep == FilterStep::High) &&
+            !calibrationSource.empty()) requested.insert(calibrationSource);
+        monitor.setTunerInputs(std::move(requested));
     }
 
     std::shared_ptr<audio::LiveScore> scoreFor(const std::string& id)
@@ -770,7 +790,7 @@ struct RLAudioPlaygroundPage::Content {
         }
         case FilterStep::Low:
         case FilterStep::High: {
-            repeatedPitch = {};
+            calibration = {};
             autoEnteredNote.clear();
             xml += filterTitle(step == FilterStep::Low ? "AudioEnterLowestNote" : "AudioEnterHighestNote");
             xml += row(R"(<table width="100%"><tr><td width="72%" padding-right="0.8sc">
@@ -820,7 +840,7 @@ struct RLAudioPlaygroundPage::Content {
     void reanalyzeFilter()
     {
         showFilterStep(FilterStep::Progress);
-        monitor.reanalyzeRecording(filterChannel.substr(10), filters.mask(filterChannel), ++analysisRevision);
+        monitor.reanalyzeRecording(filterChannel.substr(10), filters.activeMask(filterChannel), ++analysisRevision);
     }
 
     void applyFilters(audio::PitchFilters next)
@@ -832,7 +852,7 @@ struct RLAudioPlaygroundPage::Content {
         if (recordingFilter()) {
             reanalyzeFilter();
         } else {
-            monitor.setInputPitchMask(filterChannel.substr(6), filters.mask(filterChannel));
+            monitor.setInputPitchMask(filterChannel.substr(6), filters.activeMask(filterChannel));
             showFilterStep(FilterStep::Catalog);
         }
     }
@@ -908,7 +928,7 @@ struct RLAudioPlaygroundPage::Content {
             const auto picked = selector->getInputValue();
             if (picked != calibrationSource) {
                 calibrationSource = picked;
-                repeatedPitch = {};
+                calibration = {};
                 if (!autoEnteredNote.empty() && filterDialog->getInputValue("filterValue") == autoEnteredNote)
                     xml->set_text("filterValue", "");
                 autoEnteredNote.clear();
@@ -918,17 +938,35 @@ struct RLAudioPlaygroundPage::Content {
             return item.connected && item.device.id == calibrationSource;
         });
         if (input == snapshot.inputs.end() || !input->analysis) {
-            repeatedPitch = {};
+            calibration = {};
             filterDialog->updateTuner(nullptr, true);
             return;
         }
         filterDialog->updateTuner(input->analysis, true);
-        const auto note = repeatedPitch.observe(input->sampleFrame, input->analysis->strongestPeak);
-        const auto value = filterDialog->getInputValue("filterValue");
-        if (note && (value.empty() || value == autoEnteredNote)) {
-            autoEnteredNote = RLAnalogTuner::noteName(*note);
-            xml->set_text("filterValue", autoEnteredNote);
-            xml->set_text("filterStatus", "");
+        for (const auto& event : noteEvents) {
+            if (!event.tuner || event.deviceId != calibrationSource) continue;
+            const auto& note = event.note;
+            if (note.type == audio::NoteEvent::Type::NoteOn) {
+                calibration.attacks.insert(note.id);
+                continue;
+            }
+            if (!calibration.attacks.erase(note.id) || !note.duration) continue;
+            const auto begin = note.samplePosition - *note.duration;
+            constexpr auto minimumLength = audio::basicpitch::rate * 15 / 100;
+            constexpr auto minimumGap = audio::basicpitch::rate * 12 / 100;
+            const auto previousEnd = calibration.lastEnd;
+            calibration.lastEnd = std::max(calibration.lastEnd, note.samplePosition);
+            if (*note.duration < minimumLength || (previousEnd && begin < previousEnd + minimumGap)) continue;
+            if (calibration.pitch != note.midi) {
+                calibration.pitch = note.midi;
+                calibration.count = 0;
+            }
+            const auto value = filterDialog->getInputValue("filterValue");
+            if (++calibration.count >= 3 && (value.empty() || value == autoEnteredNote)) {
+                autoEnteredNote = RLAnalogTuner::noteName(note.midi);
+                xml->set_text("filterValue", autoEnteredNote);
+                xml->set_text("filterStatus", "");
+            }
         }
     }
 
@@ -986,6 +1024,7 @@ struct RLAudioPlaygroundPage::Content {
         case Error::Capture: mediaStatus = S("AudioCaptureError"); break;
         case Error::Save: mediaStatus = S("AudioSaveError"); break;
         case Error::Playback: mediaStatus = S("AudioPlaybackError"); break;
+        case Error::Transcription: mediaStatus = S("AudioTranscriptionError"); break;
         case Error::Erase:
             deleting.clear();
             mediaStatus = S("AudioEraseError");
@@ -1005,7 +1044,7 @@ struct RLAudioPlaygroundPage::Content {
     std::string outputId = syssettings.getStr(sysparams::audioOutputKey);
     OutputState outputState = OutputState::Unselected;
     audio::PitchFilters filters = audio::PitchFilters::decode(syssettings.getStr(sysparams::audioFiltersKey));
-    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorMasks(filters)};
+    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorMasks(filters), inferenceIntervalSetting()};
     std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
         (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
     RLAudioPlaygroundPage& page;
@@ -1034,7 +1073,12 @@ struct RLAudioPlaygroundPage::Content {
     std::string filterChannel, calibrationSource, autoEnteredNote;
     std::vector<audio::AudioDevice> calibrationDevices;
     std::map<int, std::pair<int, bool>> filterCommands;
-    audio::RepeatedPitch repeatedPitch;
+    struct {
+        std::set<std::uint64_t> attacks;
+        std::uint64_t lastEnd = 0;
+        int pitch = -1;
+        int count = 0;
+    } calibration;
     int filterLow = 0, filterHigh = 0;
     std::uint64_t analysisRevision = 0;
     bool progressComplete = false;
@@ -1100,6 +1144,7 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         content->updateSettingsStatus();
     }
     content->sync(*snapshot);
+    content->updateTunerInputs(*snapshot);
     content->updateFilterDialog(*snapshot);
     return nullptr;
 }

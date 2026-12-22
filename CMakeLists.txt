@@ -47,6 +47,7 @@ find_package(qr-code-generator CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
 
 include(cmake/Verovio.cmake)
+include(cmake/BasicPitch.cmake)
 
 if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
@@ -141,6 +142,7 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         boost::boost
         openssl::openssl
         ffmpeg::ffmpeg
+        MaestroBasicPitch
         opencv_core
         opencv_imgproc
         CURL::libcurl
@@ -153,9 +155,35 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         #GLESv2 EGL
 )
 maestro_copy_verovio(${CMAKE_PROJECT_NAME})
+maestro_stage_onnxruntime(${CMAKE_PROJECT_NAME})
 
 include(CTest)
 if(BUILD_TESTING)
+    add_executable(BasicPitchTests tests/BasicPitchTests.cpp)
+    target_link_libraries(BasicPitchTests PRIVATE MaestroBasicPitch)
+    maestro_stage_onnxruntime(BasicPitchTests)
+    add_test(NAME BasicPitch COMMAND BasicPitchTests)
+    set_tests_properties(BasicPitch PROPERTIES TIMEOUT 60)
+    add_executable(BasicPitchBenchmark tests/BasicPitchBenchmark.cpp)
+    target_link_libraries(BasicPitchBenchmark PRIVATE MaestroBasicPitch)
+    if(WIN32)
+        target_link_libraries(BasicPitchBenchmark PRIVATE psapi)
+    endif()
+    maestro_stage_onnxruntime(BasicPitchBenchmark)
+    foreach(target BasicPitchTests BasicPitchBenchmark)
+        set_target_properties(${target} PROPERTIES
+            RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/tests"
+            RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+            RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests")
+    endforeach()
+    set(MAESTRO_BASIC_PITCH_REFERENCE_PYTHON "" CACHE FILEPATH "Python with Spotify Basic Pitch 0.4.0 for parity tests")
+    if(MAESTRO_BASIC_PITCH_REFERENCE_PYTHON)
+        add_test(NAME BasicPitchPythonParity
+            COMMAND "${MAESTRO_BASIC_PITCH_REFERENCE_PYTHON}" "${PROJECT_SOURCE_DIR}/tests/BasicPitchReference.py"
+                "$<TARGET_FILE:BasicPitchTests>" "${basic_pitch_model}")
+        set_tests_properties(BasicPitchPythonParity PROPERTIES TIMEOUT 180)
+    endif()
+
     add_executable(AudioInputAnalysisTests
         tests/AudioInputAnalysisTests.cpp
         template/helpers/AudioInputAnalysis.cpp
@@ -190,7 +218,8 @@ if(BUILD_TESTING)
         template/helpers/LiveScore.cpp
         template/helpers/FFmpegVideoCapture.cpp
     )
-    target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio ffmpeg::ffmpeg opencv_core)
+    target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio MaestroBasicPitch ffmpeg::ffmpeg opencv_core)
+    maestro_stage_onnxruntime(StreamMediaTests)
     if(WIN32)
         target_link_libraries(StreamMediaTests PRIVATE shell32 ole32)
     endif()

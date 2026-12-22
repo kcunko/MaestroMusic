@@ -11,6 +11,43 @@ Small boat security and navigation system
    RPI:
    sudo CONAN_HOME=/home/pi/.conan2 conan install conanfile.py -pr:b=debug -pr:h=debug --build=missing -of=build -c tools.system.package_manager:mode=install
 
+## Basic Pitch transcription
+
+Windows x64 and Linux ARM64 builds use ONNX Runtime on the CPU. The repository
+embeds Spotify’s Basic Pitch model from `assets/basic-pitch`. CMake downloads a
+versioned SDK for the target architecture. Set `MAESTRO_ONNXRUNTIME_ROOT` to an
+extracted ONNX Runtime 1.24.4 CPU SDK to build with an existing copy.
+
+The tuner always recognizes notes from unfiltered microphone PCM. Live and
+saved-recording transcription use the active filters for that input or
+recording. Set `audio_playground_inference_interval_ms` in the application
+settings to change the live cadence. The default is 500 ms.
+
+With `BUILD_TESTING=ON`, use the existing CMake build directory and configuration.
+Run the Release benchmark modes as separate processes so each has its own peak
+memory measurement. Tuner mode measures both passes against the same PCM clock.
+
+```text
+cmake --build <build-dir> --config Release --target BasicPitchTests BasicPitchBenchmark
+ctest --test-dir <build-dir> -C Release -R BasicPitch --output-on-failure
+<build-dir>/tests/BasicPitchBenchmark unfiltered 30
+<build-dir>/tests/BasicPitchBenchmark filtered 30
+<build-dir>/tests/BasicPitchBenchmark tuner 30
+```
+
+The optional parity test compares against the original Spotify Python decoder
+using identical 22,050 Hz PCM and ONNX model bytes. In a separate Python 3.12
+environment, install only its ONNX dependencies.
+
+```text
+python -m pip install --no-deps basic-pitch==0.4.0
+python -m pip install onnxruntime==1.24.4 numpy==1.26.4 scipy==1.14.1 librosa==0.10.2.post1 mir-eval==0.8.2 pretty-midi==0.2.11.post0 resampy==0.4.2 setuptools==80.9.0
+python tests/BasicPitchReference.py <build-dir>/tests/BasicPitchTests assets/basic-pitch/nmp.onnx
+```
+
+Use the `.exe` suffix on Windows. Set `MAESTRO_BASIC_PITCH_REFERENCE_PYTHON`
+to the interpreter path to include the parity check in CTest.
+
 ## Enabling camera in WSL2
 1) Install camera support in WSL2 (recompile kernel):
    

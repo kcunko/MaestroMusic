@@ -2,3 +2,9 @@
 /verovio.pdb
 /verovio-data/
 /verovio-licenses/
+/onnxruntime.dll
+/libonnxruntime.so.1
+/onnxruntime-licenses/
+/build/basic-pitch/
+/build/basic-pitch-win/
+/build/basic-pitch-reference/

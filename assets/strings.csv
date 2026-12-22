@@ -85,6 +85,7 @@ AudioInvalidFilterName;Enter a filter name.;Upiši naziv filtra.
 AudioFilterSaveFailed;Could not save the filters.;Spremanje filtara nije uspjelo.
 AudioRecalculatingNotes;Recalculating notes with the new filter...;Rekalkuliram note sa novim filterom...
 AudioRecalculateFailed;Could not recalculate notes for this recording.;Rekalkuliranje nota ove snimke nije uspjelo.
+AudioTranscriptionError;Audio transcription failed.;Prepoznavanje nota nije uspjelo.
 ChordMajor;major;dur
 ChordMinor;minor;mol
 ChordDiminished;diminished;smanjeni
