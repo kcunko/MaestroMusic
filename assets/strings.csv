@@ -35,3 +35,24 @@ AudioMeter68;6/8;6/8
 AudioMeter98;9/8;9/8
 AudioScoreUnavailable;Score rendering unavailable;Prikaz partiture nije dostupan
 
+AudioReferenceA;A4;A4
+AudioInvalidTuning;Enter BPM 30?300 and an A4 frequency greater than zero;Unesite BPM od 30 do 300 i frekvenciju A4 ve?u od nule
+StreamPin;Pin to screen;Prikva?i na zaslon
+StreamUnpin;Unpin from screen;Otkva?i sa zaslona
+StreamHide;Hide stream;Sakrij kanal
+StreamFullscreen;Fullscreen;Cijeli zaslon
+StreamExitFullscreen;Exit fullscreen;Iza?i iz prikaza preko cijelog zaslona
+StreamClear;Clear stream;O?isti kanal
+AudioStartRecording;Record;Snimi
+AudioStopRecording;Stop recording;Zaustavi snimanje
+AudioSaveRecording;Save recording;Spremi snimku
+AudioDeleteRecording;Delete recording;Obri?i snimku
+AudioRecording;Recording;Snimka
+AudioPlay;Play recording;Reproduciraj snimku
+AudioPause;Pause playback;Pauziraj reprodukciju
+AudioCaptureError;Recording stopped because capture or writing failed;Snimanje je zaustavljeno zbog gre?ke pri zahvatu ili pisanju
+AudioSaveError;Could not save recording;Spremanje snimke nije uspjelo
+AudioPlaybackError;Playback unavailable. Select an available output.;Reprodukcija nije dostupna. Odaberite dostupan izlaz.
+AudioEraseError;Could not delete recording;Brisanje snimke nije uspjelo
+CameraOpening;Opening camera;Otvaranje kamere
+CameraUnavailable;Camera unavailable;Kamera nije dostupna

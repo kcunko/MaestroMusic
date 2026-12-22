@@ -1,19 +1,27 @@
 #include "RLAudioPlaygroundPage.h"
 
 #include "AudioMonitor.h"
+#include "LocalDate.h"
 #include "RLAudioInCrontrol.h"
-#include "RLEffect.h"
+#include "RLStreamLayout.h"
+#include "RLVideoStream.h"
 #include "SysParams.h"
 
 #include <boost/property_tree/detail/xml_parser_utils.hpp>
+#include <cmath>
+#include <charconv>
 #include <filesystem>
-#include <map>
-#include <utility>
+#include <iomanip>
+#include <locale>
+#include <sstream>
+#include <set>
 
 namespace {
 
 constexpr r::Color pageBackground{10, 17, 29, 255};
-enum ToolbarCommand { Back = 100, LowerTempo, RaiseTempo, SwitchLayout };
+enum PlaygroundCommand { Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown };
+using AudioAction = audio::AudioMonitor::Action;
+using Button = RLStreamActions::Button;
 
 std::string xmlText(const std::string& value)
 {
@@ -35,322 +43,360 @@ int tempoSetting()
         ? tempo : sysparams::defaultAudioTempo;
 }
 
-class AudioInputList : public RLBaseControl {
+template<class Value>
+bool parseNumber(std::string text, Value& result)
+{
+    boost::algorithm::trim(text);
+    std::replace(text.begin(), text.end(), ',', '.');
+    std::istringstream input(text);
+    input.imbue(std::locale::classic());
+    return (input >> std::noskipws >> result) && input.eof();
+}
+
+std::string pitchText(double pitch)
+{
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text << std::setprecision(15) << pitch;
+    return text.str();
+}
+
+double pitchSetting()
+{
+    double value;
+    return parseNumber(syssettings.getStr(sysparams::audioPitchKey), value) && std::isfinite(value) && value > 0
+        ? value : 440.0;
+}
+
+Button fullButton(bool full)
+{
+    return {full ? "inward-corners.png" : "outward-corners.png",
+        full ? "StreamExitFullscreen" : "StreamFullscreen", full};
+}
+
+std::string recordingTitle(const audio::Recording& recording)
+{
+    auto title = recording.sourceName + " / " + S("AudioRecording");
+    std::int64_t created = 0;
+    const auto* start = recording.id.data();
+    const auto* end = start + std::min(recording.id.size(), recording.id.find('-'));
+    if (const auto parsed = std::from_chars(start, end, created);
+        parsed.ec == std::errc{} && parsed.ptr == end && created > 0) {
+        title += " " + LocalDate::format(static_cast<std::time_t>(created / 1000), "%Y-%m-%d %H:%M:%S");
+    }
+    return title;
+}
+
+struct Preference {
+    std::string id;
+    std::string name;
+    bool hidden = false;
+    bool pinned = false;
+};
+
+std::vector<Preference> layoutSetting()
+{
+    std::istringstream input(syssettings.getStr(sysparams::streamLayoutKey));
+    std::vector<Preference> result;
+    int version;
+    if (!(input >> version) || version != 1) return result;
+    Preference row;
+    while (input >> std::quoted(row.id) >> std::quoted(row.name) >> row.hidden >> row.pinned) {
+        if (!row.id.empty() && std::none_of(result.begin(), result.end(), [&](const auto& entry) {
+                return entry.id == row.id;
+            })) result.push_back(row);
+    }
+    return result;
+}
+
+class PlaygroundSettings : public RLXMLControl {
 public:
-    using Controls = std::map<std::string, std::shared_ptr<RLAudioInCrontrol>>;
+    using RLXMLControl::RLXMLControl;
+    std::function<void(bool, bool)> finishEdit;
 
-    AudioInputList()
+    void clearFocus()
     {
-        paramsPtr = std::make_shared<RLDrawItemParams>();
-        *paramsPtr->bgcolor = pageBackground;
+        focusItem(nullptr);
     }
 
-    ~AudioInputList() override
+    bool processInput(const RLInputData& input) override
     {
-        if (drawTexture.id) r::UnloadRenderTexture(drawTexture);
-    }
-
-    std::shared_ptr<RLAudioInCrontrol> findCard(const std::string& id) const
-    {
-        const auto row = rows.find(id);
-        return row != rows.end() ? row->second.card : nullptr;
-    }
-
-    void update(const Controls& next, std::string message)
-    {
-        const bool changed = next.size() != activeCount || std::any_of(next.begin(), next.end(), [&](const auto& entry) {
-            const auto row = rows.find(entry.first);
-            return row == rows.end() || !row->second.active;
-        });
-        if (changed) {
-            for (auto& [id, row] : rows) {
-                row.startShare = share(row);
-                row.active = false;
-            }
-            for (const auto& [id, card] : next) {
-                auto& row = rows[id];
-                row.card = card;
-                row.active = true;
-            }
-            for (auto& [id, row] : rows) {
-                if (!row.active) row.card->cancelScrollGesture();
-            }
-            activeCount = next.size();
-            targetShare = activeCount ? 1.0f / activeCount : 0.0f;
-            *layoutProgress = {};
-            layoutEffect.move(layoutProgress, r::Vector2{1, 0}, layoutDurationMs);
-            layoutEffect.step();
-            bRefreshDrawTexture = true;
+        const auto editing = focusedTuningInput();
+        if (editing && (input.submit || input.cancel)) {
+            finishEdit(!input.cancel, true);
+            return true;
         }
-        if (emptyMessage != message) {
-            emptyMessage = std::move(message);
-            bRefreshDrawTexture = true;
-        }
+        const bool handled = RLXMLControl::processInput(input);
+        if (editing && input.tab) finishEdit(true, false);
+        return handled;
     }
 
-    r::Vector2 setDimensions(r::Vector2 size, bool, bool) override
+protected:
+    bool processContentGesture(gestureDataPtr gesture, r::Vector2 offset) override
     {
-        drawSize = {std::max(0.0f, std::floor(size.x)), std::max(0.0f, std::floor(size.y))};
-        const auto scale = [](const char* sc) {
-            return RLDrawItem::parse_dimensions(sc, nullptr, RLScreenScaleAxis::Height);
-        };
-        horizontalInset = std::min(std::floor(scale("0.8sc")), std::floor(drawSize.x / 2));
-        separatorHeight = std::round(scale("0.12sc"));
-        targetSize = drawSize;
-        layoutCards();
-        bRefreshDrawTexture = true;
-        return drawSize;
-    }
-
-    bool preDraw(r::Vector2 offset) override
-    {
-        if (layoutEffect.translation) {
-            if (layoutEffect.step()) {
-                layoutEffect.translation.reset();
-                for (auto row = rows.begin(); row != rows.end();) {
-                    if (row->second.active) ++row;
-                    else row = rows.erase(row);
+        const auto editing = focusedTuningInput();
+        if (editing && gesture && gesture->g == r::GESTURE_TAP) {
+            for (const auto& item : getInputDrawItems()) {
+                if (item != editing && r::CheckCollisionPointRec(gesture->touchpos, itemBounds(item, offset))) {
+                    finishEdit(true, true);
+                    break;
                 }
             }
-            layoutCards();
-            bRefreshDrawTexture = true;
         }
-        for (const auto& [id, row] : rows) {
-            const auto& bounds = row.bounds;
-            if (bounds.height > 0 && row.card->preDraw({offset.x + bounds.x, offset.y + bounds.y})) {
-                bRefreshDrawTexture = true;
-            }
-        }
-        if (!bRefreshDrawTexture) return false;
-        render_target();
-        bRefreshDrawTexture = false;
-        return true;
-    }
-
-    CMDPtr processCommands() override { return nullptr; }
-
-    bool preDrawOverlay(r::Vector2 offset) override
-    {
-        return forVisibleCards(offset, [](Row& row, r::Vector2 position) {
-            return row.card->preDrawOverlay(position);
-        });
-    }
-
-    void drawOverlay(r::Vector2 offset) override
-    {
-        forVisibleCards(offset, [](Row& row, r::Vector2 position) {
-            row.card->drawOverlay(position);
-            return false;
-        });
-    }
-
-    bool processOverlayGesture(gestureDataPtr gesture, r::Vector2 offset) override
-    {
-        return forVisibleCards(offset, [&](Row& row, r::Vector2 position) {
-            return row.card->processOverlayGesture(gesture, position);
-        });
-    }
-
-    bool processOverlayMouseWheel(float delta, r::Vector2 mouse, r::Vector2 offset) override
-    {
-        return forVisibleCards(offset, [&](Row& row, r::Vector2 position) {
-            return row.card->processOverlayMouseWheel(delta, mouse, position);
-        });
-    }
-
-    bool processOverlayInput(const RLInputData& input) override
-    {
-        return forVisibleCards({}, [&](Row& row, r::Vector2) {
-            return row.card->processOverlayInput(input);
-        });
-    }
-
-    bool hasScrollCapture() const override
-    {
-        return std::any_of(rows.begin(), rows.end(), [](const auto& entry) {
-            return entry.second.active && entry.second.card->hasScrollCapture();
-        });
-    }
-
-    void cancelScrollGesture() override
-    {
-        for (auto& entry : rows) entry.second.card->cancelScrollGesture();
-        RLBaseControl::cancelScrollGesture();
+        return RLXMLControl::processContentGesture(gesture, offset);
     }
 
 private:
-    struct Row {
-        std::shared_ptr<RLAudioInCrontrol> card;
-        r::Rectangle bounds{};
-        float startShare = 0;
-        bool active = false;
-    };
-
-    template<typename Action>
-    bool forVisibleCards(r::Vector2 offset, Action action)
+    RLDrawItemPtr focusedTuningInput() const
     {
-        bool result = false;
-        for (auto& entry : rows) {
-            auto& row = entry.second;
-            if (row.active && row.bounds.height > 0) {
-                result |= action(row, {offset.x + row.bounds.x, offset.y + row.bounds.y});
-            }
+        for (const char* name : {"bpm", "pitch"}) {
+            const auto item = getDrawItemByName(name);
+            if (item && item->paramsPtr->bInFocus) return item;
         }
-        return result;
+        return nullptr;
     }
-
-    float share(const Row& row) const
-    {
-        const float target = row.active ? targetShare : 0.0f;
-        return row.startShare + (target - row.startShare) * layoutProgress->x;
-    }
-
-    void layoutCards()
-    {
-        const float width = drawSize.x - 2 * horizontalInset;
-        double filled = 0;
-        float top = 0;
-        for (auto& [id, row] : rows) {
-            filled += share(row);
-            // Round shared edges so fractional heights cannot leave gaps or overlaps.
-            const float bottom = std::min(drawSize.y, static_cast<float>(std::round(filled * drawSize.y)));
-            row.bounds = {horizontalInset, top, width, bottom - top};
-            row.card->setDimensions({width, row.bounds.height}, false, false);
-            top = bottom;
-        }
-    }
-
-    bool processContentGesture(gestureDataPtr gesture, r::Vector2 offset) override
-    {
-        if (!gesture || gesture->g != r::GESTURE_TAP) return false;
-        for (const auto& [id, row] : rows) {
-            if (!row.active || row.bounds.width <= 0 || row.bounds.height <= 0) continue;
-            auto bounds = row.bounds;
-            bounds.x += offset.x;
-            bounds.y += offset.y;
-            if (r::CheckCollisionPointRec(gesture->touchpos, bounds)) {
-                return row.card->processGesture(gesture, {bounds.x, bounds.y});
-            }
-        }
-        return false;
-    }
-
-    void render_target() override
-    {
-        if (drawTexture.texture.width != drawSize.x || drawTexture.texture.height != drawSize.y) {
-            if (drawTexture.id) r::UnloadRenderTexture(drawTexture);
-            drawTexture = {};
-            if (drawSize.x > 0 && drawSize.y > 0) {
-                drawTexture = r::LoadRenderTexture(static_cast<int>(drawSize.x), static_cast<int>(drawSize.y));
-            }
-            drawRectPtr = std::make_shared<r::Rectangle>(r::Rectangle{0, 0, drawSize.x, -drawSize.y});
-        }
-        if (!drawTexture.id) return;
-
-        r::BeginTextureMode(drawTexture);
-        r::ClearBackground(pageBackground);
-        if (rows.empty()) {
-            const float size = RLDrawItem::parse_dimensions("2.7sc", nullptr, RLScreenScaleAxis::Height);
-            const auto fitting = assetmanager.fitText("arial.ttf", emptyMessage, size, drawSize.x * 0.94f, drawSize.y, 1);
-            r::DrawTextEx(fitting.font, emptyMessage.c_str(), {(drawSize.x - fitting.measured.x) / 2,
-                (drawSize.y - fitting.measured.y) / 2}, static_cast<float>(fitting.size), 1, r::LIGHTGRAY);
-        }
-        for (const auto& [id, row] : rows) {
-            const auto& bounds = row.bounds;
-            if (bounds.height <= 0) continue;
-            row.card->draw(bounds.x, bounds.y);
-            if (bounds.y > 0) {
-                r::DrawRectangleRec({bounds.x, bounds.y, bounds.width, std::min(bounds.height, separatorHeight)},
-                    pageBackground);
-            }
-        }
-        r::EndTextureMode();
-    }
-
-    static constexpr int layoutDurationMs = 280;
-    std::map<std::string, Row> rows;
-    std::string emptyMessage;
-    std::size_t activeCount = 0;
-    float targetShare = 0;
-    float horizontalInset = 0;
-    float separatorHeight = 0;
-    Vector2Ptr layoutProgress = std::make_shared<r::Vector2>(r::Vector2{1, 0});
-    RLEffect layoutEffect{EASE_IN_OUT};
 };
 
 } // namespace
 
 struct RLAudioPlaygroundPage::Content {
     using OutputState = audio::MonitorSnapshot::OutputState;
+    using Error = audio::MonitorSnapshot::Error;
 
     explicit Content(std::function<void()> goBack)
         : goBack(std::move(goBack)),
           toolbar(std::make_shared<RLXMLControl>("<div/>")),
-          outputPicker(std::make_shared<RLXMLControl>("<div/>"))
+          settingsBar(std::make_shared<PlaygroundSettings>("<div/>")),
+          panel(std::make_shared<RLStreamLayout>(toolbar, settingsBar,
+              [this](const std::string& id) { hide(id, false); },
+              [this](const auto& id, const auto& anchor, bool before) { reorder(id, anchor, before); },
+              pageBackground))
     {
+        settingsBar->finishEdit = [this](bool commit, bool blur) { finishEdit(commit, blur); };
+        panel->onLeaveFooter = [this] { if (settingsOpen) finishEdit(true, true); };
+        panel->setFooterVisible(settingsOpen);
         updateToolbar();
-        updateOutputPicker();
+        buildSettingsBar();
+        updateOutputs();
     }
 
     ~Content()
     {
+        for (auto& entry : videoCards) entry.second->updateDevice(nullptr, false, historySeconds);
+        cameras.shutdown();
         toolbar->releaseRenderResources();
-        outputPicker->releaseRenderResources();
+        settingsBar->releaseRenderResources();
     }
 
     void updateToolbar()
     {
-        const auto label = [](const char* token) { return xmlText(S(token)); };
         toolbar->setXML(strprintf(
-            R"(<div align="center" bgcolor="25,38,58" textcolor="white" padding="0.45sc"><button icon="home.png" icon-height="3.3sc" height="4.3sc" margin-right="1sc" cmd="%d"/><text align="center" font="arialbd.ttf" height="2.55sc" margin-right="2sc">%s</text><button font="arialbd.ttf" height="3.9sc" bgcolor="55,76,108" textcolor="white" padding="0.6sc" cmd="%d">%s</button><text font="arialbd.ttf" height="2.35sc" margin-left="0.7sc" margin-right="0.7sc">%d %s</text><button font="arialbd.ttf" height="3.9sc" bgcolor="55,76,108" textcolor="white" padding="0.6sc" cmd="%d">%s</button><button icon="%s" icon-height="3.3sc" height="4.3sc" margin-left="1.3sc" font="arialbd.ttf" font-size="1.9sc" textcolor="white" cmd="%d">%s</button></div>)",
-            Back, label("Playground").c_str(), LowerTempo, label("AudioTempoDown").c_str(),
-            tempo, label("AudioBpm").c_str(), RaiseTempo, label("AudioTempoUp").c_str(),
-            split ? "overlapping-charts.png" : "stacked-charts.png", SwitchLayout,
-            label(split ? "AudioOverlapGraphs" : "AudioSplitGraphs").c_str()));
+            R"(<div bgcolor="25,38,58" textcolor="white" padding="0.675sc">
+                <button icon="home.png" icon-height="4.95sc" height="6.45sc" margin-right="1sc" cmd="%d"/>
+                <text font="arialbd.ttf" height="2.55sc" margin-right="1sc">%s</text>
+                <button align="right" icon="%s" icon-height="4.95sc" height="6.45sc" margin-right="0.7sc" cmd="%d"/>
+                <button align="right" icon="settings.png" icon-height="4.95sc" height="6.45sc"
+                    padding-left="0.4sc" padding-right="0.4sc" bgcolor="%s" cmd="%d"/>
+            </div>)",
+            Back, xmlText(S("Playground")).c_str(), split ? "overlapping-charts.png" : "stacked-charts.png",
+            SwitchLayout, settingsOpen ? "55,79,113" : "40,59,86", ToggleSettings));
+        panel->measureChrome();
     }
 
-    void updateOutputPicker()
+    void buildSettingsBar()
     {
-        std::string options = "<option value=\"\">AudioSelectOutput</option>";
-        bool selectedAvailable = false;
+        const auto tuningInput = [](const char* name, const std::string& value, const char* width,
+                                    int increase, int decrease) {
+            return strprintf(
+                R"(<td align="center" width="%s">
+                    <input name="%s" value="%s" width="100%%" height="4sc" font="arial.ttf" font-size="2.15sc"
+                        padding="0.25sc" padding-top="0.925sc" padding-bottom="0.925sc" bgcolor="40,59,86"/>
+                </td><td align="center" width="3.5scavg" bgcolor="49,71,102">
+                    <button icon="down-chevron.png" flip-icon-y="true" icon-height="1.6sc" height="2sc"
+                        padding-left="1scavg" padding-top="0.2sc" padding-bottom="0.2sc" width="100%%"
+                        bgcolor="49,71,102" cmd="%d"/>
+                    <br height="0"/>
+                    <button icon="down-chevron.png" icon-height="1.6sc" height="2sc"
+                        padding-left="1scavg" padding-top="0.2sc" padding-bottom="0.2sc" width="100%%"
+                        bgcolor="49,71,102" cmd="%d"/>
+                </td>)", width, name, xmlText(value).c_str(), increase, decrease);
+        };
+        settingsBar->setXML(strprintf(
+            R"(<div align="center" bgcolor="18,29,47" textcolor="white" padding="0.55sc">
+                <table inline="true" align="center" width="42scavg" margin-right="0.7sc" margin-bottom="0.25sc"><tr>
+                    <td align="center" padding-right="0.7sc">
+                        <text font="arialbd.ttf" height="2.15sc">%s</text>
+                    </td>
+                    <td align="center" width="55%%">
+                        <select name="output" arrow-icon="down-chevron.png" font="arial.ttf" font-size="2.15sc"
+                            width="100%%" height="4sc" padding="0.4sc" bgcolor="40,59,86">
+                            <option value="">AudioSelectOutput</option>
+                        </select>
+                    </td>
+                </tr></table>
+                <table inline="true" align="center" width="37scavg" margin-bottom="0.25sc"><tr>
+                    <td align="center" padding-right="0.5sc"><text font="arialbd.ttf" height="2.15sc">%s</text></td>
+                    %s
+                    <td align="center" padding-left="0.8scavg" padding-right="0.5sc">
+                        <text font="arialbd.ttf" height="2.15sc">%s</text>
+                    </td>
+                    %s
+                    <td align="center" padding-left="0.5sc"><text font="arial.ttf" height="2.15sc">%s</text></td>
+                </tr></table>
+                <text name="status" align="center" width="100%%" hide-when-empty="true" font="arial.ttf" height="2.15sc"/>
+            </div>)",
+            xmlText(S("AudioMonitorOutput")).c_str(),
+            xmlText(S("AudioBpm")).c_str(), tuningInput("bpm", std::to_string(tempo), "8scavg", BpmUp, BpmDown).c_str(),
+            xmlText(S("AudioReferenceA")).c_str(), tuningInput("pitch", pitchText(pitch), "10scavg", PitchUp, PitchDown).c_str(),
+            xmlText(S("AudioHertz")).c_str()));
+        settingsBar->clearFocus();
+        panel->measureChrome();
+    }
+
+    void finishEdit(bool commit, bool blur, int step = 0)
+    {
+        const auto bpm = settingsBar->getDrawItemByName("bpm");
+        const auto a4 = settingsBar->getDrawItemByName("pitch");
+        const auto oldBpm = tempo;
+        const auto oldA4 = pitch;
+        const auto oldBpmText = std::to_string(tempo);
+        const auto oldA4Text = pitchText(pitch);
+        const bool changed = bpm->getInputValue() != oldBpmText || a4->getInputValue() != oldA4Text;
+        if (!changed && !step && (!blur || (!bpm->paramsPtr->bInFocus && !a4->paramsPtr->bInFocus))) return;
+
+        if (commit && changed) {
+            int value;
+            double reference;
+            bool valid = true;
+            if (parseNumber(bpm->getInputValue(), value) && value >= sysparams::minimumAudioTempo &&
+                value <= sysparams::maximumAudioTempo) tempo = value;
+            else valid = false;
+            if (parseNumber(a4->getInputValue(), reference) && std::isfinite(reference) && reference > 0)
+                pitch = reference;
+            else valid = false;
+            tuningStatus = valid ? std::string{} : S("AudioInvalidTuning");
+        }
+        if (step == BpmUp && tempo < sysparams::maximumAudioTempo) ++tempo;
+        if (step == BpmDown && tempo > sysparams::minimumAudioTempo) --tempo;
+        if (step == PitchUp || step == PitchDown) {
+            const double next = pitch + (step == PitchUp ? 1.0 : -1.0);
+            if (std::isfinite(next) && next > 0) pitch = next;
+        }
+        if (step && !changed) tuningStatus.clear();
+        bpm->setText(std::to_string(tempo));
+        a4->setText(pitchText(pitch));
+        if (blur) settingsBar->clearFocus();
+        updateSettingsStatus();
+        if (changed) panel->measureChrome();
+        if (tempo != oldBpm || pitch != oldA4) {
+            syssettings.set(sysparams::audioTempoKey, tempo);
+            syssettings.set(sysparams::audioPitchKey, pitchText(pitch));
+            monitor.setTuning(tempo, pitch);
+        }
+    }
+
+    void updateOutputs()
+    {
+        auto output = settingsBar->getDrawItemByName("output");
+        settingsBar->cancelScrollGesture();
+        auto& options = output->paramsPtr->options;
+        options = {{"", "AudioSelectOutput", ""}};
+        int selected = 0;
         for (const auto& device : outputs) {
-            options += "<option value=\"" + xmlText(device.id) + "\">" + xmlText(device.name) + "</option>";
-            selectedAvailable |= device.id == outputId;
+            if (device.id == outputId) selected = static_cast<int>(options.size());
+            options.push_back({device.id, device.name, ""});
         }
-        if (!selectedAvailable && !outputId.empty()) {
-            options += "<option value=\"" + xmlText(outputId) + "\">AudioOutputUnavailable</option>";
+        if (!selected && !outputId.empty()) {
+            selected = static_cast<int>(options.size());
+            options.push_back({outputId, "AudioOutputUnavailable", ""});
         }
-        const auto status = outputState == OutputState::Unavailable && selectedAvailable
-            ? xmlText(S("AudioOutputUnavailable")) : "";
-        outputPicker->setXML(strprintf(
-            R"(<div align="center" bgcolor="18,29,47" textcolor="white" padding="0.55sc"><text font="arialbd.ttf" height="2.1sc" margin-right="0.9sc">%s</text><select name="output" value="%s" arrow-icon="down-chevron.png" font="arial.ttf" width="47%%" height="3.3sc" padding="0.4sc" bgcolor="40,59,86" textcolor="white">%s</select><text font="arial.ttf" height="1.8sc" margin-left="0.7sc">%s</text></div>)",
-            xmlText(S("AudioMonitorOutput")).c_str(), xmlText(outputId).c_str(), options.c_str(), status.c_str()));
+        output->setSelectedOption(selected);
     }
 
-    void setMonitoring(const std::string& id, bool enabled)
+    void updateSettingsStatus()
     {
-        monitoring[id] = enabled;
-        monitor.setMonitoring(id, enabled);
+        const bool selectedAvailable = std::any_of(outputs.begin(), outputs.end(), [this](const auto& device) {
+            return device.id == outputId;
+        });
+        const auto status = !tuningStatus.empty() ? tuningStatus : !mediaStatus.empty() ? mediaStatus :
+            outputState == OutputState::Unavailable && selectedAvailable ? S("AudioOutputUnavailable") : "";
+        settingsBar->getDrawItemByName("status")->setText(status);
     }
 
-    void updateInputs(const std::shared_ptr<const audio::MonitorSnapshot>& snapshot)
+    auto find(const std::string& id)
     {
-        AudioInputList::Controls cards;
-        for (const auto& stream : snapshot->inputs) {
-            const auto& id = stream.device.id;
-            const auto score = scoreFor(id);
-            auto card = inputList->findCard(id);
-            if (!card) {
-                card = std::make_shared<RLAudioInCrontrol>(stream.device.name,
-                    [this, id](bool enabled) { setMonitoring(id, enabled); }, score, engraver);
-            }
-            score->setTempo(tempo, stream.sampleFrame);
-            const auto state = monitoring.find(id);
-            card->update(std::shared_ptr<const audio::InputAnalysis>(snapshot, &stream.analysis),
-                split, state == monitoring.end() || state->second, tempo, historySeconds);
-            cards.emplace(id, std::move(card));
+        return std::find_if(preferences.begin(), preferences.end(), [&](const auto& row) { return row.id == id; });
+    }
+
+    void persistLayout()
+    {
+        std::ostringstream encoded;
+        encoded << "1\n";
+        for (const auto& row : preferences)
+            encoded << std::quoted(row.id) << ' ' << std::quoted(row.name) << ' '
+                    << row.hidden << ' ' << row.pinned << '\n';
+        syssettings.set(sysparams::streamLayoutKey, encoded.str());
+    }
+
+    void remember(std::string id, const std::string& title, bool hidden, const std::string& above = {})
+    {
+        const auto item = find(id);
+        if (item != preferences.end()) {
+            if (item->name == title) return;
+            item->name = title;
+        } else {
+            const auto placement = above.empty() ? preferences.end() : find(above);
+            preferences.insert(placement, {std::move(id), title, hidden, false});
         }
-        inputList->update(cards, S(snapshot->captureAvailable ? "AudioWaitingForSignal" : "AudioNoInputs"));
+        persistLayout();
+    }
+
+    void hide(const std::string& id, bool hidden)
+    {
+        const auto item = find(id);
+        if (item == preferences.end()) return;
+        item->hidden = hidden;
+        if (fullscreen == id) fullscreen.clear();
+        // Keep a restored, silent stream reachable until it has displayed signal once.
+        if (hidden) restored.erase(id);
+        else restored.insert(id);
+        persistLayout();
+    }
+
+    void pin(const std::string& id)
+    {
+        const auto item = find(id);
+        if (item == preferences.end()) return;
+        item->pinned = !item->pinned;
+        if (!item->pinned) restored.erase(id);
+        persistLayout();
+    }
+
+    void zoom(const std::string& id)
+    {
+        if (fullscreen == id) fullscreen.clear();
+        else fullscreen = id;
+    }
+
+    void reorder(const std::string& id, const std::string& anchor, bool before)
+    {
+        const auto source = find(id);
+        if (source == preferences.end() || find(anchor) == preferences.end() || id == anchor) return;
+        auto moved = std::move(*source);
+        preferences.erase(source);
+        auto target = find(anchor);
+        preferences.insert(before ? target : std::next(target), std::move(moved));
+        persistLayout();
+    }
+
+    void processNotes()
+    {
+        for (const auto& event : noteEvents) {
+            const auto score = scoreFor(event.deviceId);
+            if (event.reset) score->clear();
+            if (event.tempo) score->setTempo(event.tempo, event.note.frame);
+            else score->apply(event.note);
+        }
     }
 
     std::shared_ptr<audio::LiveScore> scoreFor(const std::string& id)
@@ -358,40 +404,258 @@ struct RLAudioPlaygroundPage::Content {
         auto& score = scores[id];
         if (!score) {
             score = std::make_shared<audio::LiveScore>();
-            score->setTempo(tempo, 0);
+            score->setTempo(activeTempo, 0);
         }
         return score;
     }
 
+    void sync(const audio::MonitorSnapshot& snapshot)
+    {
+        if (auto scan = cameras.poll(); scan && scan->success) {
+            std::map<std::string, LocalVideoDevice> next;
+            for (auto& [index, device] : scan->devices) {
+                const auto key = "video:" + (device.sourceIdentity.empty() ? device.devicePath : device.sourceIdentity);
+                remember(key, device.deviceName, true);
+                next.emplace(key, std::move(device));
+            }
+            if (!scan->includesCsi) {
+                for (auto& [id, device] : cameraDevices) if (device.devicePath.rfind("libcamera:", 0) == 0)
+                    next.emplace(id, std::move(device));
+            }
+            cameraDevices.swap(next);
+        }
+
+        for (const auto& input : snapshot.inputs) remember("input:" + input.device.id, input.device.name, false);
+        std::map<std::string, const audio::MonitorRecording*> recordings;
+        for (const auto& clip : snapshot.recordings) {
+            const auto id = "recording:" + clip.file.id;
+            const auto title = recordingTitle(clip.file);
+            remember(id, title, false, "input:" + clip.file.sourceId);
+            recordings.emplace(id, &clip);
+        }
+
+        for (auto it = deleting.begin(); it != deleting.end();) {
+            if (!recordings.count(*it)) {
+                if (const auto row = find(*it); row != preferences.end()) preferences.erase(row);
+                savedCards.erase(*it);
+                restored.erase(*it);
+                if (fullscreen == *it) fullscreen.clear();
+                it = deleting.erase(it);
+                persistLayout();
+            } else {
+                ++it;
+            }
+        }
+
+        std::map<std::string, const audio::MonitorInput*> inputs;
+        for (const auto& input : snapshot.inputs) inputs.emplace("input:" + input.device.id, &input);
+        std::vector<RLStreamLayout::Entry> rows;
+        for (const auto& pref : preferences) {
+            if (const auto clip = recordings.find(pref.id); clip != recordings.end()) {
+                rows.push_back(savedRow(pref, *clip->second));
+                continue;
+            }
+            if (pref.id.rfind("video:", 0) == 0) {
+                const auto camera = cameraDevices.find(pref.id);
+                rows.push_back(videoRow(pref, camera == cameraDevices.end() ? nullptr : &camera->second));
+            } else if (pref.id.rfind("input:", 0) == 0) {
+                const auto input = inputs.find(pref.id);
+                auto row = audioRow(pref, input == inputs.end() ? nullptr : input->second);
+                if (row.visible || row.hidden || row.card) rows.push_back(std::move(row));
+            }
+        }
+        panel->update(std::move(rows), fullscreen, S(snapshot.captureAvailable ? "AudioWaitingForSignal" : "AudioNoInputs"),
+            mediaStatus);
+    }
+
+    static RLStreamLayout::Entry entry(const Preference& row, bool visible)
+    {
+        return {row.id, row.name, nullptr, {}, visible && !row.hidden, row.hidden};
+    }
+
+    template<class Control>
+    static void attach(RLStreamLayout::Entry& row, const std::shared_ptr<Control>& card)
+    {
+        row.card = card;
+        row.onTitle = [card](r::Vector2 point) { return card->onTitle(point); };
+    }
+
+    RLStreamLayout::Entry audioRow(const Preference& pref, const audio::MonitorInput* input)
+    {
+        const auto inputId = pref.id.substr(6);
+        const bool signal = input && input->analysis && (input->analysis->hasSignal || !input->analysis->notes.empty());
+        if (signal && !pref.hidden) restored.erase(pref.id);
+        const bool hasDraft = input && input->hasDraft;
+        const bool recording = input && input->recording;
+        const bool saving = input && input->saving;
+        auto row = entry(pref, signal || pref.pinned || restored.count(pref.id) ||
+            hasDraft || recording || saving || fullscreen == pref.id);
+        const auto found = audioCards.find(pref.id);
+        if (!row.visible && found == audioCards.end()) return row;
+        auto& card = audioCards[pref.id];
+        if (!card) card = std::make_shared<RLAudioStream>(pref.name, nullptr, scoreFor(inputId), engraver);
+        const bool monitored = !monitoring.count(inputId) || monitoring.at(inputId);
+        card->setTitle(pref.name);
+        card->update(input ? input->analysis : nullptr, split, monitored, tempo, historySeconds);
+        if (row.visible || row.hidden) {
+            card->setActions({
+                {monitored ? "headphones.png" : "crossed-headphones.png", monitored ? "AudioMuteInput" : "AudioUnmuteInput"},
+                {"pushpin.png", pref.pinned ? "StreamUnpin" : "StreamPin", pref.pinned},
+                {"downward-arrow.png", "StreamHide"},
+                fullButton(fullscreen == pref.id),
+                {recording ? "red-square.png" : "red-circle.png", recording ? "AudioStopRecording" : "AudioStartRecording",
+                    recording, !saving && (recording || (input && input->connected))},
+                {"floppy-disk.png", "AudioSaveRecording", saving, hasDraft && !saving},
+                {"trash-bin.png", "StreamClear", false, input && !saving}},
+                [this, id = pref.id, inputId, monitored, recording](std::size_t action) {
+                    switch (action) {
+                    case 0:
+                        monitoring[inputId] = !monitored;
+                        monitor.setMonitoring(inputId, !monitored);
+                        break;
+                    case 1: pin(id); break;
+                    case 2: hide(id, true); break;
+                    case 3: zoom(id); break;
+                    case 4: media(recording ? AudioAction::Stop : AudioAction::Start, inputId); break;
+                    case 5: media(AudioAction::Save, inputId); break;
+                    case 6: media(AudioAction::Reset, inputId); break;
+                    }
+                });
+        }
+        attach(row, card);
+        return row;
+    }
+
+    RLStreamLayout::Entry savedRow(const Preference& pref, const audio::MonitorRecording& clip)
+    {
+        auto row = entry(pref, true);
+        auto& saved = savedCards[pref.id];
+        if (!saved.card || (clip.score && saved.score != clip.score)) {
+            saved.score = clip.score ? clip.score : std::make_shared<audio::LiveScore>();
+            saved.card = std::make_shared<RLAudioStream>(pref.name, nullptr, saved.score, engraver);
+        }
+        saved.card->update(clip.analysis, false, true, tempo, historySeconds);
+        saved.card->setTitle(pref.name);
+        saved.card->setRecordingPosition(clip.progress, static_cast<double>(clip.file.frames) / audio::sampleRate);
+        saved.card->setActions({
+            {clip.playing ? "parallel-bars.png" : "right-triangle.png", clip.playing ? "AudioPause" : "AudioPlay",
+                clip.playing, !deleting.count(pref.id)},
+            {"downward-arrow.png", "StreamHide"}, fullButton(fullscreen == pref.id),
+            {"trash-bin.png", "AudioDeleteRecording", false, !deleting.count(pref.id)}},
+            [this, id = pref.id, source = clip.file.id](std::size_t action) {
+                switch (action) {
+                case 0: media(AudioAction::PlayPause, source); break;
+                case 1: hide(id, true); break;
+                case 2: zoom(id); break;
+                case 3:
+                    deleting.insert(id);
+                    media(AudioAction::Erase, source);
+                    break;
+                }
+            });
+        attach(row, saved.card);
+        return row;
+    }
+
+    RLStreamLayout::Entry videoRow(const Preference& pref, const LocalVideoDevice* device)
+    {
+        auto row = entry(pref, true);
+        const auto old = videoCards.find(pref.id);
+        if (!row.visible && old == videoCards.end()) return row;
+        auto& card = videoCards[pref.id];
+        if (!card) card = std::make_shared<RLVideoStream>(pref.id, pref.name);
+        card->updateDevice(device, row.visible, historySeconds);
+        card->setActions({
+            {"downward-arrow.png", "StreamHide"}, fullButton(fullscreen == pref.id),
+            {"trash-bin.png", "StreamClear"}}, [this, id = pref.id](std::size_t action) {
+                switch (action) {
+                case 0: hide(id, true); break;
+                case 1: zoom(id); break;
+                case 2: videoCards.at(id)->clearHistory(); break;
+                }
+            });
+        attach(row, card);
+        return row;
+    }
+
+    void media(AudioAction action, const std::string& id)
+    {
+        if (!mediaStatus.empty()) {
+            mediaStatus.clear();
+            updateSettingsStatus();
+        }
+        monitor.act(action, id);
+    }
+
+    bool updateError(const audio::MonitorSnapshot& snapshot)
+    {
+        if (lastError == snapshot.errorRevision) return false;
+        lastError = snapshot.errorRevision;
+        switch (snapshot.error) {
+        case Error::Capture: mediaStatus = S("AudioCaptureError"); break;
+        case Error::Save: mediaStatus = S("AudioSaveError"); break;
+        case Error::Playback: mediaStatus = S("AudioPlaybackError"); break;
+        case Error::Erase:
+            deleting.clear();
+            mediaStatus = S("AudioEraseError");
+            break;
+        case Error::None: mediaStatus.clear(); break;
+        }
+        return true;
+    }
+
+    struct SavedCard {
+        std::shared_ptr<RLAudioStream> card;
+        std::shared_ptr<audio::LiveScore> score;
+    };
+
     int historySeconds = historySetting();
     int tempo = tempoSetting();
-    bool split = false;
+    int activeTempo = tempo;
+    double pitch = pitchSetting();
+    bool split = false, settingsOpen = false;
     std::string outputId = syssettings.getStr(sysparams::audioOutputKey);
     OutputState outputState = OutputState::Unselected;
-    audio::AudioMonitor monitor{historySeconds, outputId};
+    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch};
     std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
         (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
     std::function<void()> goBack;
     std::shared_ptr<RLXMLControl> toolbar;
-    std::shared_ptr<RLXMLControl> outputPicker;
-    std::shared_ptr<AudioInputList> inputList = std::make_shared<AudioInputList>();
+    std::shared_ptr<PlaygroundSettings> settingsBar;
+    std::shared_ptr<RLStreamLayout> panel;
     std::vector<audio::AudioDevice> outputs;
     std::map<std::string, bool> monitoring;
     std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
+    std::map<std::string, std::shared_ptr<RLAudioStream>> audioCards;
+    std::map<std::string, SavedCard> savedCards;
+    std::map<std::string, std::shared_ptr<RLVideoStream>> videoCards;
     std::vector<audio::InputNoteEvent> noteEvents;
+    std::vector<Preference> preferences = layoutSetting();
+    std::set<std::string> restored, deleting;
+    std::string fullscreen, mediaStatus, tuningStatus;
+    std::uint64_t lastError = 0;
+    LocalVideoDeviceMonitor cameras{[](bool csi, const auto& previous) {
+        return scanLocalVideoDevices(csi, previous, false);
+    }};
+    std::map<std::string, LocalVideoDevice> cameraDevices;
 };
 
 RLAudioPlaygroundPage::RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack)
     : RLPage("AudioPlayground", position, true, pageBackground),
       content(std::make_unique<Content>(std::move(goBack)))
 {
-    addControl(content->toolbar, PL_TOP);
-    addControl(content->outputPicker, PL_TOP);
-    addControl(content->inputList, PL_HMIDDLE | PL_VMIDDLE);
+    addControl(content->panel, PL_HMIDDLE | PL_VMIDDLE);
     recalcPositions();
 }
 
 RLAudioPlaygroundPage::~RLAudioPlaygroundPage() = default;
+
+bool RLAudioPlaygroundPage::processPageInput(const RLInputData& input)
+{
+    if (!input.cancel || content->fullscreen.empty()) return false;
+    content->fullscreen.clear();
+    return true;
+}
 
 CMDPtr RLAudioPlaygroundPage::processCommands()
 {
@@ -402,32 +666,39 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         }
         if (command->id == SwitchLayout) {
             content->split = !content->split;
-        } else if (command->id == LowerTempo || command->id == RaiseTempo) {
-            const int change = command->id == LowerTempo ? -1 : 1;
-            content->tempo = std::clamp(content->tempo + change,
-                sysparams::minimumAudioTempo, sysparams::maximumAudioTempo);
-            syssettings.set(sysparams::audioTempoKey, content->tempo);
+            content->updateToolbar();
         }
-        content->updateToolbar();
-        bRecalcPositions = true;
+        if (command->id == ToggleSettings) {
+            content->settingsOpen = !content->settingsOpen;
+            content->settingsBar->clearFocus();
+            content->panel->setFooterVisible(content->settingsOpen);
+            content->updateToolbar();
+        }
     }
-    if (const auto output = content->outputPicker->getDrawItemByName("output")) {
-        const auto selected = output->getInputValue();
+    if (content->settingsOpen && content->fullscreen.empty()) {
+        if (const auto command = content->settingsBar->processCommands())
+            content->finishEdit(true, true, command->id);
+        const auto selected = content->settingsBar->getDrawItemByName("output")->getInputValue();
         if (selected != content->outputId) {
             content->outputId = selected;
             syssettings.set(sysparams::audioOutputKey, selected);
             content->monitor.selectOutput(selected);
+            content->updateSettingsStatus();
         }
     }
 
     const auto snapshot = content->monitor.readNotation(content->noteEvents);
-    for (const auto& entry : content->noteEvents) content->scoreFor(entry.deviceId)->apply(entry.note);
-    if (content->outputs != snapshot->outputs || content->outputState != snapshot->outputState) {
+    content->processNotes();
+    const bool errorChanged = content->updateError(*snapshot);
+    const bool outputsChanged = content->outputs != snapshot->outputs;
+    if (outputsChanged) {
         content->outputs = snapshot->outputs;
-        content->outputState = snapshot->outputState;
-        content->updateOutputPicker();
-        bRecalcPositions = true;
+        content->updateOutputs();
     }
-    content->updateInputs(snapshot);
+    if (outputsChanged || content->outputState != snapshot->outputState || errorChanged) {
+        content->outputState = snapshot->outputState;
+        content->updateSettingsStatus();
+    }
+    content->sync(*snapshot);
     return nullptr;
 }

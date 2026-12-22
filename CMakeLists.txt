@@ -19,9 +19,11 @@ project("MaestroMusic")
 set(CMAKE_CXX_STANDARD 17)
 add_compile_definitions(BOOST_ERROR_CODE_HEADER_ONLY)
 
-#set(PLATFORM_WINDOWS)
-add_compile_definitions(PLATFORM_WINDOWS)
-add_compile_definitions(_WIN32_WINNT=0x0601)
+if(WIN32)
+    add_compile_definitions(PLATFORM_WINDOWS _WIN32_WINNT=0x0601)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+    add_compile_definitions(PLATFORM_LINUX)
+endif()
 
 if(MSVC)
     add_compile_options(/bigobj)
@@ -37,7 +39,9 @@ find_package(boost REQUIRED)
 find_package(Threads REQUIRED)
 find_package(stb REQUIRED)
 find_package( miniaudio REQUIRED )
+include(template/helpers/Miniaudio.cmake)
 find_package(ffmpeg CONFIG REQUIRED)
+find_package(OpenCV CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
 find_package(qr-code-generator CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
@@ -86,7 +90,11 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/helpers/AudioMonitor.cpp
         template/helpers/LiveScore.cpp
         template/helpers/VerovioScoreRenderer.cpp
-        template/winsrc/DeviceEnumerator.cpp
+        template/helpers/AudioInput.cpp
+        template/helpers/AudioRecording.cpp
+        template/helpers/LocalVideoDevices.cpp
+        template/helpers/FFmpegVideoCapture.cpp
+        template/helpers/CameraPreview.cpp
         template/helpers/helpers.cpp
         #template/helpers/native-lib.cpp
         template/helpers/FileLoader.cpp
@@ -96,12 +104,14 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/RLListBrowser.cpp
         template/rlcontrols/RLPage.cpp
         template/rlcontrols/RLAudioInCrontrol.cpp
+        template/rlcontrols/RLVideoStream.cpp
         template/rlcontrols/RLScoreStaff.cpp
 )
 
 if(WIN32)
     enable_language(RC)
-    target_sources(${CMAKE_PROJECT_NAME} PRIVATE MaestroMusic.rc)
+    target_sources(${CMAKE_PROJECT_NAME} PRIVATE MaestroMusic.rc template/winsrc/DeviceEnumerator.cpp)
+    target_link_libraries(${CMAKE_PROJECT_NAME} ws2_32 iphlpapi shell32)
     target_include_directories(${CMAKE_PROJECT_NAME} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/assets")
 endif()
 
@@ -125,17 +135,18 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         # List libraries link to the target library
         raylib
         cryptopp::cryptopp
+        MaestroMiniaudio
         miniaudio::miniaudio
         boost::boost
         openssl::openssl
         ffmpeg::ffmpeg
+        opencv_core
+        opencv_imgproc
         CURL::libcurl
         qr-code-generator::qr-code-generator
         verovio
         lunasvg::lunasvg
         Threads::Threads
-        ws2_32
-        iphlpapi
         #android
         #log
         #GLESv2 EGL
@@ -169,4 +180,41 @@ if(BUILD_TESTING)
     maestro_copy_verovio(LiveScoreTests)
     add_test(NAME LiveScore COMMAND LiveScoreTests)
     set_tests_properties(LiveScore PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}")
+
+    add_executable(StreamMediaTests
+        tests/StreamMediaTests.cpp
+        template/helpers/AudioRecording.cpp
+        template/helpers/FFmpegVideoCapture.cpp
+    )
+    target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio ffmpeg::ffmpeg opencv_core)
+    if(WIN32)
+        target_link_libraries(StreamMediaTests PRIVATE shell32 ole32)
+    endif()
+    set_target_properties(StreamMediaTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests"
+    )
+    add_test(NAME StreamMedia COMMAND StreamMediaTests)
+
+    add_executable(StreamLayoutTests
+        tests/StreamLayoutTests.cpp
+        template/helpers/CameraPreview.cpp
+        template/helpers/FFmpegVideoCapture.cpp
+        template/helpers/helpers.cpp
+        template/helpers/FileLoader.cpp
+        template/helpers/crypttxt.cpp
+        template/rlcontrols/RLVideoStream.cpp
+    )
+    target_link_libraries(StreamLayoutTests PRIVATE
+        raylib MaestroMiniaudio ffmpeg::ffmpeg opencv_core opencv_imgproc
+        cryptopp::cryptopp openssl::openssl boost::boost Threads::Threads)
+    if(WIN32)
+        target_sources(StreamLayoutTests PRIVATE template/winsrc/DeviceEnumerator.cpp)
+        target_link_libraries(StreamLayoutTests PRIVATE ws2_32 iphlpapi)
+    endif()
+    set_target_properties(StreamLayoutTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests")
+    add_test(NAME StreamLayout COMMAND StreamLayoutTests)
+    set_tests_properties(StreamLayout PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 20)
 endif()

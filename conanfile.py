@@ -22,6 +22,7 @@ class ExampleRecipe(ConanFile):
         self.requires("openssl/3.5.10")
         self.requires("zlib/1.3")
         self.requires("cryptopp/8.9.0")
+        self.requires("opencv/4.14.0")
         self.requires("ffmpeg/7.1.5")
         self.requires("libcurl/8.23.0")
         self.requires("qr-code-generator/1.8.0")
