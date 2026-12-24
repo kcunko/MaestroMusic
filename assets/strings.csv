@@ -4,11 +4,26 @@ Playground;Playground;Vježbaonica
 AudioTempoDown;-;-
 AudioTempoUp;+;+
 AudioBpm;BPM;BPM
+AudioEnableMetronome;Turn on metronome;Uključi metronom
+AudioDisableMetronome;Turn off metronome;Isključi metronom
+AudioMetronomeUnavailable;No audio output is available for the metronome.;Metronom nema dostupan audioizlaz.
 AudioSplitGraphs;Split graphs;Razdvoji grafove
 AudioOverlapGraphs;Overlap graphs;Preklopi grafove
 AudioMonitorOutput;Monitor output;Izlaz za slušanje
 AudioSelectOutput;Choose an audio output;Odaberi audio izlaz
 AudioOutputUnavailable;Audio output unavailable;Audio izlaz nije dostupan
+AudioSharedMonitor;Shared;Dijeljeno
+AudioExclusiveMonitor;Exclusive;Ekskluzivno
+AudioExclusiveMonitorActive;Exclusive audio mode is active.;Ekskluzivni način zvuka je aktivan.
+AudioExclusiveFallbackNotice;Some devices are using shared audio. Open settings for details.;Neki uređaji rade u dijeljenom načinu. Pojedinosti su u postavkama.
+AudioExclusiveFallbackDevices;Using shared mode on %s.;U dijeljenom načinu rade sljedeći uređaji (%s).
+AudioRetryExclusive;Retry exclusive;Ponovi ekskluzivno
+AudioDefaultOutput;Default audio output;Zadani audioizlaz
+AudioExclusiveInputGain;Exclusive input gain;Pojačanje ekskluzivnog ulaza
+AudioInputSettings;Input settings;Postavke ulaza
+AudioInputSettingsClose;Close;Zatvori
+AudioInputGainSaveFailed;Could not save the input gain.;Pojačanje ulaza nije spremljeno.
+AudioDecibels;dB;dB
 AudioWaitingForSignal;Waiting for an input signal;Čekanje na ulazni signal
 AudioNoInputs;No audio input available;Nema dostupnih audio ulaza
 AudioMuteInput;Mute this input;Utišaj ovaj ulaz
@@ -67,6 +82,9 @@ AudioAvailableFilters;Available filters;Dostupni filtri
 AudioNoAvailableFilters;No available filters;Nema dostupnih filtera
 AudioActivateFilter;Activate;Aktiviraj
 AudioDeactivateFilter;Deactivate;Deaktiviraj
+AudioDeleteFilter;Delete filter;Obriši filtar
+AudioConfirmDeleteFilter;This filter will be removed from all audio streams that use it.;Ovaj će se filtar ukloniti sa svih audio streamova koji ga koriste.
+AudioFilterDelete;Delete;Obriši
 AudioFilterPlus;+;+
 AudioNewFilter;New filter;Novi filtar
 AudioFilterClose;Close;Zatvori
@@ -83,7 +101,7 @@ AudioInvalidFilterNote;Enter a valid note with its octave (A4).;Upiši valjanu n
 AudioInvalidFilterRange;The highest note must be at or above the lowest note.;Najviša nota mora biti jednaka najnižoj ili viša od nje.
 AudioInvalidFilterName;Enter a filter name.;Upiši naziv filtra.
 AudioFilterSaveFailed;Could not save the filters.;Spremanje filtara nije uspjelo.
-AudioRecalculatingNotes;Recalculating notes with the new filter...;Rekalkuliram note sa novim filterom...
+AudioRecalculatingNotes;Recalculating notes...;Ponovno analiziram note...
 AudioRecalculateFailed;Could not recalculate notes for this recording.;Rekalkuliranje nota ove snimke nije uspjelo.
 AudioTranscriptionError;Audio transcription failed.;Prepoznavanje nota nije uspjelo.
 ChordMajor;major;dur

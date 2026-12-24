@@ -1,8 +1,10 @@
 #include "RLAudioPlaygroundPage.h"
 #include "BasicPitch.h"
 
+#include "AudioCaptureGain.h"
 #include "AudioMonitor.h"
 #include "LocalDate.h"
+#include "Metronome.h"
 #include "PitchFilters.h"
 #include "RLAudioInCrontrol.h"
 #include "RLCenteredXMLDialog.h"
@@ -14,19 +16,25 @@
 #include <cmath>
 #include <charconv>
 #include <filesystem>
+#include <functional>
 #include <iomanip>
 #include <locale>
 #include <limits>
 #include <sstream>
 #include <set>
+#include <utility>
 
 namespace {
 
 constexpr r::Color pageBackground{10, 17, 29, 255};
-enum PlaygroundCommand { Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown };
-enum FilterCommand { FilterDone = 300, FilterNew, FilterNext, FilterSave, FilterRetry, FilterRow = 400 };
-enum class FilterStep { Catalog, Low, High, Name, Progress, Failed };
-constexpr int filterPlacement = RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED;
+enum PlaygroundCommand {
+    Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown, ToggleMetronome, RetryExclusive,
+    CloseInputSettings
+};
+enum FilterCommand { FilterDone = 300, FilterNew, FilterNext, FilterSave, FilterRetry, FilterConfirmDelete, FilterRow = 400 };
+enum class FilterStep { Catalog, ConfirmDelete, Low, High, Name, Progress, Failed };
+enum class FilterRowAction { Activate, Deactivate, Delete };
+constexpr int dialogPlacement = RLPlacement::PL_TOP | RLPlacement::PL_OVERLAPPED;
 using AudioAction = audio::AudioMonitor::Action;
 using Button = RLStreamActions::Button;
 
@@ -73,14 +81,37 @@ public:
         bNeedsRender |= tuner.update(std::move(input), true);
     }
 
+    void clearTuner() { tuner.clear(); bNeedsRender = true; }
+
+    void transitionTo(std::function<void()> change)
+    {
+        cancelScrollGesture();
+        pendingLayout = std::move(change);
+        fade.move(opacity, {0, 0}, 120);
+    }
+
+    bool transitioning() const { return static_cast<bool>(fade.translation); }
+
     bool preDraw(r::Vector2 offset) override
     {
+        const bool fading = transitioning();
+        if (fading) {
+            if (fade.translation->stepAt(r::GetTime())) {
+                fade.translation.reset();
+                if (pendingLayout) {
+                    std::exchange(pendingLayout, {})();
+                    fade.move(opacity, {1, 0}, 160);
+                }
+            }
+            getTextureColor()->a = static_cast<unsigned char>(std::lround(255 * std::clamp(opacity->x, 0.f, 1.f)));
+        }
         if (showTuner) bNeedsRender |= tuner.advance();
-        return RLCenteredXMLDialog::preDraw(offset);
+        return RLCenteredXMLDialog::preDraw(offset) || fading;
     }
 
     bool processMouseWheel(float delta, r::Vector2 point, r::Vector2 offset) override
     {
+        if (transitioning()) return true;
         if (showTuner && r::CheckCollisionPointRec(point, getContentScreenBounds(offset)) &&
                 tuner.scroll(delta, point, getXMLControl()->namedItemBounds("tuner", getContentScreenOffset(offset)))) {
             bNeedsRender = true;
@@ -91,6 +122,7 @@ public:
 
     bool processInput(const RLInputData& input) override
     {
+        if (transitioning()) return true;
         if (input.cancel) {
             dismissed = true;
             return true;
@@ -101,6 +133,11 @@ public:
     bool dismissed = false;
 
 protected:
+    bool processContentGesture(gestureDataPtr gesture, r::Vector2 offset) override
+    {
+        return transitioning() || RLCenteredXMLDialog::processContentGesture(gesture, offset);
+    }
+
     void drawAdditionalContent(r::Vector2 origin) override
     {
         if (showTuner) tuner.draw(getXMLControl()->namedItemBounds("tuner", origin));
@@ -108,6 +145,9 @@ protected:
 
 private:
     RLAnalogTuner tuner;
+    Vector2Ptr opacity = std::make_shared<r::Vector2>(r::Vector2{1, 0});
+    RLEffect fade{EASE_IN_OUT};
+    std::function<void()> pendingLayout;
     bool showTuner = false;
 };
 
@@ -198,6 +238,124 @@ std::vector<Preference> layoutSetting()
     return result;
 }
 
+#ifdef _WIN32
+constexpr int inputGainStepDb = 3;
+
+audio::AudioInputGains loadInputGains()
+{
+    audio::AudioInputGains gains;
+    std::istringstream input(syssettings.getStr(sysparams::audioInputGainsKey));
+    for (std::string line; std::getline(input, line);) {
+        std::istringstream entry(line);
+        std::string id;
+        int decibels;
+        if (entry >> std::quoted(id) >> decibels && !id.empty() && decibels >= 0 &&
+                decibels <= audio::AudioCaptureGain::maxDecibels && decibels % inputGainStepDb == 0)
+            gains.insert_or_assign(id, decibels);
+    }
+    return gains;
+}
+
+class AudioInputSettingsDialog : public RLCenteredXMLDialog {
+public:
+    AudioInputSettingsDialog(std::string id, const std::string& name, int gainDb)
+        : RLCenteredXMLDialog(layout(name), 0, 0,
+              RLDrawItem::parse_dimensions("58sc", nullptr, RLScreenScaleAxis::Width), 0),
+          inputId(std::move(id))
+    {
+        setCommandClosePredicate([](const auto&) { return false; });
+        const auto frame = getMessageParams();
+        *frame->bgcolor = {22, 37, 56, 255};
+        frame->border_color = {72, 103, 134, 255};
+        getXMLControl()->getDrawItemByName("input-gain")->setSelectedOption(gainDb / inputGainStepDb);
+        paramsPtr->texturecolor->a = 0;
+        fade.move(opacity, {1, 0}, 160);
+    }
+
+    ~AudioInputSettingsDialog() override
+    {
+        getXMLControl()->releaseRenderResources();
+        if (drawTexture.id) r::UnloadRenderTexture(drawTexture);
+    }
+
+    bool preDraw(r::Vector2 offset) override
+    {
+        const bool fading = static_cast<bool>(fade.translation);
+        if (fading) {
+            if (fade.translation->stepAt(r::GetTime())) fade.translation.reset();
+            paramsPtr->texturecolor->a = static_cast<unsigned char>(std::lround(255 * std::clamp(opacity->x, 0.f, 1.f)));
+        }
+        return RLCenteredXMLDialog::preDraw(offset) || fading;
+    }
+
+    bool processInput(const RLInputData& input) override
+    {
+        if (input.cancel) dismiss();
+        return closing || RLCenteredXMLDialog::processInput(input);
+    }
+
+    void dismiss()
+    {
+        if (closing) return;
+        cancelScrollGesture();
+        closing = true;
+        if (fade.translation) fade.translation->retarget(r::Vector2{0, 0}, 140, r::GetTime());
+        else fade.move(opacity, {0, 0}, 140);
+    }
+
+    bool finished() const { return closing && !fade.translation; }
+
+    const std::string inputId;
+
+private:
+    static std::string layout(const std::string& name)
+    {
+        std::string options;
+        for (int decibels = 0; decibels <= audio::AudioCaptureGain::maxDecibels; decibels += inputGainStepDb) {
+            const auto number = std::to_string(decibels);
+            const auto label = (decibels ? "+" : "") + number + " " + S("AudioDecibels");
+            options += "<option value=\"" + number + "\">" + xmlText(label) + "</option>";
+        }
+        return strprintf(
+            R"(<div width="49sc" align="center" bgcolor="22,37,56" textcolor="white"
+                font="arial.ttf" font-size="2.15sc" padding="1.15sc">
+                <table width="100%%">
+                    <tr><td><text width="100%%" height="3sc" font="arialbd.ttf">%s</text></td></tr>
+                    <tr><td padding-top="0.85sc">
+                        <text width="100%%" height="2.3sc">%s</text>
+                        <select name="input-gain" arrow-icon="down-chevron.png" width="100%%" height="4.3sc"
+                            padding="0.55sc" bgcolor="40,59,86">%s</select>
+                    </td></tr>
+                    <tr><td>
+                        <text name="gain-status" width="100%%" height="2.15sc"/>
+                    </td></tr>
+                    <tr><td align="center" padding-top="0.85sc">
+                        <button cmd="%d" font="arialbd.ttf" font-size="2.15sc" height="4.3sc" padding="0.55sc"
+                            bgcolor="49,71,102">%s</button>
+                    </td></tr>
+                </table>
+            </div>)",
+            xmlText(name).c_str(), xmlText(S("AudioExclusiveInputGain")).c_str(), options.c_str(),
+            CloseInputSettings, xmlText(S("AudioInputSettingsClose")).c_str());
+    }
+
+    Vector2Ptr opacity = std::make_shared<r::Vector2>();
+    RLEffect fade{EASE_IN_OUT};
+    bool closing = false;
+};
+#endif
+
+audio::MinimizedAudioStreams minimizedAudioStreams(const std::vector<Preference>& preferences)
+{
+    audio::MinimizedAudioStreams streams;
+    for (const auto& row : preferences) {
+        if (!row.hidden) continue;
+        if (row.id.rfind("input:", 0) == 0) streams.inputs.insert(row.id.substr(6));
+        if (row.id.rfind("recording:", 0) == 0) streams.recordings.insert(row.id.substr(10));
+    }
+    return streams;
+}
+
 class PlaygroundSettings : public RLXMLControl {
 public:
     using RLXMLControl::RLXMLControl;
@@ -250,6 +408,7 @@ private:
 
 struct RLAudioPlaygroundPage::Content {
     using OutputState = audio::MonitorSnapshot::OutputState;
+    using MonitorMode = audio::MonitorSnapshot::MonitorMode;
     using Error = audio::MonitorSnapshot::Error;
 
     explicit Content(RLAudioPlaygroundPage& page, std::function<void()> goBack)
@@ -280,21 +439,63 @@ struct RLAudioPlaygroundPage::Content {
 
     void updateToolbar()
     {
+        const auto* metronomeBackground = metronomePlaying ? "84,204,125" : "136,146,158";
+        const bool sharedFallback = preferExclusive && !sharedFallbackDevices.empty();
+        const auto* settingsBackground = sharedFallback ? "132,91,36" : settingsOpen ? "55,79,113" : "40,59,86";
         toolbar->setXML(strprintf(
             R"(<div bgcolor="25,38,58" textcolor="white" padding="0.675sc">
                 <button icon="home.png" icon-height="4.95sc" height="6.45sc" margin-right="1sc" cmd="%d"/>
-                <text font="arialbd.ttf" height="2.55sc" margin-right="1sc">%s</text>
+                <text name="playgroundTitle" font="arialbd.ttf" height="2.55sc" padding="0.35sc"
+                    margin-right="1sc">%s</text>
+                <button align="right" icon="metronom.png" icon-height="4.95sc" height="6.45sc" margin-right="0.7sc"
+                    padding-left="0.4sc" padding-right="0.4sc" bgcolor="%s" bgclickedcolor="%s"
+                    tooltip-key="%s" cmd="%d"/>
                 <button align="right" icon="%s" icon-height="4.95sc" height="6.45sc" margin-right="0.7sc" cmd="%d"/>
                 <button align="right" icon="settings.png" icon-height="4.95sc" height="6.45sc"
-                    padding-left="0.4sc" padding-right="0.4sc" bgcolor="%s" cmd="%d"/>
+                    padding-left="0.4sc" padding-right="0.4sc" font="arialbd.ttf" font-size="2.15sc"
+                    bgcolor="%s" tooltip-key="%s" cmd="%d">%s</button>
             </div>)",
-            Back, xmlText(S("Playground")).c_str(), split ? "overlapping-charts.png" : "stacked-charts.png",
-            SwitchLayout, settingsOpen ? "55,79,113" : "40,59,86", ToggleSettings));
+            Back, xmlText(S("Playground")).c_str(), metronomeBackground, metronomeBackground,
+            metronomePlaying ? "AudioDisableMetronome" : "AudioEnableMetronome", ToggleMetronome,
+            split ? "overlapping-charts.png" : "stacked-charts.png",
+            SwitchLayout, settingsBackground, sharedFallback ? "AudioExclusiveFallbackNotice" : "", ToggleSettings,
+            sharedFallback ? xmlText(S("AudioSharedMonitor")).c_str() : ""));
         panel->measureChrome();
+    }
+
+    void updateMetronome(bool playing)
+    {
+        if (metronomePlaying != playing) {
+            metronomePlaying = playing;
+            updateToolbar();
+        }
+        titlePulse.synchronize(monitor.latestMetronomeBeat());
+        titlePulse.step();
+        toolbar->setItemBackground("playgroundTitle", titlePulse.color());
     }
 
     void buildSettingsBar()
     {
+#ifdef _WIN32
+        const char* outputWidth = "55scavg";
+        const char* monitorModeControl = R"(<td align="center" width="24%" padding-left="0.5sc">
+            <select name="monitor-mode" arrow-icon="down-chevron.png" font="arial.ttf" font-size="2.15sc"
+                width="100%" height="4sc" padding="0.4sc" bgcolor="40,59,86">
+                <option value="shared">AudioSharedMonitor</option>
+                <option value="exclusive">AudioExclusiveMonitor</option>
+            </select>
+        </td>)";
+        const auto exclusiveFallbackControls = strprintf(
+            R"(<button cmd="%d" align="center" font="arialbd.ttf" font-size="2.15sc" height="4sc"
+                padding="0.55sc" bgcolor="49,71,102">%s</button>
+            <text name="exclusive-fallback" align="center" width="100%%" hide-when-empty="true"
+                font="arial.ttf" height="2.15sc"/>)",
+            RetryExclusive, xmlText(S("AudioRetryExclusive")).c_str());
+#else
+        const char* outputWidth = "42scavg";
+        const char* monitorModeControl = "";
+        const std::string exclusiveFallbackControls;
+#endif
         const auto tuningInput = [](const char* name, const std::string& value, const char* width,
                                     int increase, int decrease) {
             return strprintf(
@@ -313,7 +514,7 @@ struct RLAudioPlaygroundPage::Content {
         };
         settingsBar->setXML(strprintf(
             R"(<div align="center" bgcolor="18,29,47" textcolor="white" padding="0.55sc">
-                <table inline="true" align="center" width="42scavg" margin-right="0.7sc" margin-bottom="0.25sc"><tr>
+                <table inline="true" align="center" width="%s" margin-right="0.7sc" margin-bottom="0.25sc"><tr>
                     <td align="center" padding-right="0.7sc">
                         <text font="arialbd.ttf" height="2.15sc">%s</text>
                     </td>
@@ -323,6 +524,7 @@ struct RLAudioPlaygroundPage::Content {
                             <option value="">AudioSelectOutput</option>
                         </select>
                     </td>
+                    %s
                 </tr></table>
                 <table inline="true" align="center" width="37scavg" margin-bottom="0.25sc"><tr>
                     <td align="center" padding-right="0.5sc"><text font="arialbd.ttf" height="2.15sc">%s</text></td>
@@ -333,12 +535,17 @@ struct RLAudioPlaygroundPage::Content {
                     %s
                     <td align="center" padding-left="0.5sc"><text font="arial.ttf" height="2.15sc">%s</text></td>
                 </tr></table>
+                %s
                 <text name="status" align="center" width="100%%" hide-when-empty="true" font="arial.ttf" height="2.15sc"/>
             </div>)",
-            xmlText(S("AudioMonitorOutput")).c_str(),
+            outputWidth, xmlText(S("AudioMonitorOutput")).c_str(), monitorModeControl,
             xmlText(S("AudioBpm")).c_str(), tuningInput("bpm", std::to_string(tempo), "8scavg", BpmUp, BpmDown).c_str(),
             xmlText(S("AudioReferenceA")).c_str(), tuningInput("pitch", pitchText(pitch), "10scavg", PitchUp, PitchDown).c_str(),
-            xmlText(S("AudioHertz")).c_str()));
+            xmlText(S("AudioHertz")).c_str(), exclusiveFallbackControls.c_str()));
+#ifdef _WIN32
+        settingsBar->getDrawItemByName("monitor-mode")->setSelectedOption(preferExclusive ? 1 : 0);
+        settingsBar->setButtonEnabled(RetryExclusive, false);
+#endif
         settingsBar->clearFocus();
         panel->measureChrome();
     }
@@ -377,7 +584,6 @@ struct RLAudioPlaygroundPage::Content {
         a4->setText(pitchText(pitch));
         if (blur) settingsBar->clearFocus();
         updateSettingsStatus();
-        if (changed) panel->measureChrome();
         if (tempo != oldBpm || pitch != oldA4) {
             syssettings.set(sysparams::audioTempoKey, tempo);
             syssettings.set(sysparams::audioPitchKey, pitchText(pitch));
@@ -403,17 +609,88 @@ struct RLAudioPlaygroundPage::Content {
         output->setSelectedOption(selected);
     }
 
+#ifdef _WIN32
+    int inputGain(const std::string& id) const
+    {
+        const auto gain = inputGains.find(id);
+        return gain == inputGains.end() ? audio::defaultExclusiveInputGainDb : gain->second;
+    }
+
+    void openInputSettings(const std::string& rowId)
+    {
+        if (inputSettingsDialog || filterDialog || page.hasModalControl()) return;
+        const auto pref = find(rowId);
+        if (pref == preferences.end()) return;
+        const auto id = rowId.substr(6);
+        inputSettingsDialog = std::make_shared<AudioInputSettingsDialog>(id, pref->name, inputGain(id));
+        page.addControl(inputSettingsDialog, dialogPlacement);
+        page.setModalControl(inputSettingsDialog);
+    }
+
+    void saveInputGain(AudioInputSettingsDialog& dialog)
+    {
+        const auto xml = dialog.getXMLControl();
+        const auto gain = xml->getDrawItemByName("input-gain");
+        const auto& id = dialog.inputId;
+        const int current = inputGain(id);
+        int decibels;
+        if (!parseNumber(gain->getInputValue(), decibels) || decibels == current) return;
+
+        auto next = inputGains;
+        if (decibels == audio::defaultExclusiveInputGainDb) next.erase(id);
+        else next.insert_or_assign(id, decibels);
+        std::ostringstream encoded;
+        for (const auto& [deviceId, value] : next) encoded << std::quoted(deviceId) << ' ' << value << '\n';
+        const auto previous = syssettings.getStr(sysparams::audioInputGainsKey);
+        syssettings.set(sysparams::audioInputGainsKey, encoded.str());
+        if (syssettings.save()) {
+            inputGains = std::move(next);
+            monitor.setInputGain(id, decibels);
+            xml->set_text("gain-status", "");
+        } else {
+            syssettings.set(sysparams::audioInputGainsKey, previous);
+            gain->setSelectedOption(current / inputGainStepDb);
+            xml->set_text("gain-status", S("AudioInputGainSaveFailed"));
+        }
+    }
+
+    void updateInputSettingsDialog()
+    {
+        if (!inputSettingsDialog) return;
+        saveInputGain(*inputSettingsDialog);
+        if (const auto command = inputSettingsDialog->processCommands(); command && command->id == CloseInputSettings)
+            inputSettingsDialog->dismiss();
+        if (inputSettingsDialog->finished()) {
+            page.removeControl(inputSettingsDialog, dialogPlacement);
+            inputSettingsDialog.reset();
+        }
+    }
+#endif
+
     void updateSettingsStatus()
     {
         const bool selectedAvailable = std::any_of(outputs.begin(), outputs.end(), [this](const auto& device) {
             return device.id == outputId;
         });
         const auto status = !tuningStatus.empty() ? tuningStatus : !mediaStatus.empty() ? mediaStatus :
-            outputState == OutputState::Unavailable && selectedAvailable ? S("AudioOutputUnavailable") : "";
-        settingsBar->getDrawItemByName("status")->setText(status);
+            outputState == OutputState::Unavailable && selectedAvailable ? S("AudioOutputUnavailable") :
+            monitorMode == MonitorMode::Exclusive ? S("AudioExclusiveMonitorActive") : "";
+        settingsBar->set_text("status", status);
+#ifdef _WIN32
+        const bool fallback = preferExclusive && !sharedFallbackDevices.empty();
+        std::string devices;
+        for (const auto& name : sharedFallbackDevices) {
+            if (!devices.empty()) devices += ", ";
+            devices += name.empty() ? S("AudioDefaultOutput") : name;
+        }
+        settingsBar->set_text("exclusive-fallback",
+            fallback ? strprintf(S("AudioExclusiveFallbackDevices").c_str(), devices.c_str()) : "");
+        settingsBar->setButtonEnabled(RetryExclusive, fallback);
+#endif
+        panel->measureChrome();
     }
 
-    auto find(const std::string& id)
+    std::vector<Preference>::iterator find(const std::string& id)
     {
         return std::find_if(preferences.begin(), preferences.end(), [&](const auto& row) { return row.id == id; });
     }
@@ -446,6 +723,8 @@ struct RLAudioPlaygroundPage::Content {
         const auto item = find(id);
         if (item == preferences.end()) return;
         item->hidden = hidden;
+        if (id.rfind("input:", 0) == 0) monitor.setInputMinimized(id.substr(6), hidden);
+        if (id.rfind("recording:", 0) == 0) monitor.setRecordingMinimized(id.substr(10), hidden);
         if (fullscreen == id) fullscreen.clear();
         // Keep a restored, silent stream reachable until it has displayed signal once.
         if (hidden) restored.erase(id);
@@ -484,8 +763,13 @@ struct RLAudioPlaygroundPage::Content {
         for (const auto& event : noteEvents) {
             if (event.tuner) continue;
             const auto score = scoreFor(event.deviceId);
-            if (event.reset) score->clear();
-            if (event.tempo) score->setTempo(event.tempo, event.note.frame);
+            if (event.reset) {
+                score->clear();
+                const auto card = audioCards.find("input:" + event.deviceId);
+                if (card != audioCards.end()) card->second->clearTuner();
+            }
+            if (event.metronome) score->setMetronomeSync(*event.metronome, event.note.frame);
+            else if (event.tempo) score->setTempo(event.tempo, event.note.frame);
             else score->apply(event.note);
         }
     }
@@ -531,7 +815,17 @@ struct RLAudioPlaygroundPage::Content {
             cameraDevices.swap(next);
         }
 
-        for (const auto& input : snapshot.inputs) remember("input:" + input.device.id, input.device.name, false);
+        for (const auto& input : snapshot.inputs) {
+            remember("input:" + input.device.id, input.device.name, false);
+            if (const auto score = scores.find(input.device.id); score != scores.end()) {
+                const auto meter = score->second->selectedMeter();
+                const auto old = inputMeters.find(input.device.id);
+                if (old == inputMeters.end() || old->second != meter) {
+                    inputMeters.insert_or_assign(input.device.id, meter);
+                    monitor.setInputMeter(input.device.id, meter);
+                }
+            }
+        }
         std::map<std::string, const audio::MonitorRecording*> recordings;
         for (const auto& clip : snapshot.recordings) {
             const auto id = "recording:" + clip.file.id;
@@ -595,8 +889,9 @@ struct RLAudioPlaygroundPage::Content {
         const bool hasDraft = input && input->hasDraft;
         const bool recording = input && input->recording;
         const bool saving = input && input->saving;
+        const auto& panels = audioPanels[pref.id];
         auto row = entry(pref, signal || pref.pinned || restored.count(pref.id) ||
-            hasDraft || recording || saving || fullscreen == pref.id);
+            hasDraft || recording || saving || panels.tuner || fullscreen == pref.id);
         const auto found = audioCards.find(pref.id);
         if (!row.visible && input) row.hidden = true;
         if (!row.visible && found == audioCards.end()) return row;
@@ -605,7 +900,6 @@ struct RLAudioPlaygroundPage::Content {
         const bool monitored = !monitoring.count(inputId) || monitoring.at(inputId);
         card->setTitle(pref.name);
         card->update(input ? input->analysis : nullptr, split, monitored, tempo, historySeconds);
-        const auto& panels = audioPanels[pref.id];
         card->setPanels(panels.staff, panels.tuner);
         if (row.visible || row.hidden) {
             card->setActions({
@@ -619,7 +913,11 @@ struct RLAudioPlaygroundPage::Content {
                 {"trash-bin.png", "StreamClear", false, input && !saving},
                 statusButton("note.png", panels.staff ? "AudioHideNotes" : "AudioShowNotes", panels.staff),
                 statusButton("analog-gauge.png", panels.tuner ? "AudioHideTuner" : "AudioShowTuner", panels.tuner),
-                statusButton("filter.png", "AudioFilters", filters.active(pref.id))},
+                statusButton("filter.png", "AudioFilters", filters.active(pref.id)),
+#ifdef _WIN32
+                {"settings.png", "AudioInputSettings"},
+#endif
+                },
                 [this, id = pref.id, inputId, monitored, recording](std::size_t action) {
                     switch (action) {
                     case 0:
@@ -635,6 +933,9 @@ struct RLAudioPlaygroundPage::Content {
                     case 7: audioPanels[id].staff = !audioPanels[id].staff; break;
                     case 8: audioPanels[id].tuner = !audioPanels[id].tuner; break;
                     case 9: openFilters(id); break;
+#ifdef _WIN32
+                    case 10: openInputSettings(id); break;
+#endif
                     }
                 });
         }
@@ -699,13 +1000,14 @@ struct RLAudioPlaygroundPage::Content {
     }
 
     static std::string filterButton(int command, const char* text, const char* tooltip = "",
-        const char* icon = "", bool primary = false)
+        const char* icon = "", bool primary = false, bool destructive = false)
     {
         return strprintf(
             R"(<button cmd="%d" tooltip-key="%s" icon="%s" icon-height="2sc" height="4.3sc"
                 font="arialbd.ttf" font-size="2sc" padding="0.55sc" margin="0.35sc"
                 bgcolor="%s" default="%s">%s</button>)",
-            command, tooltip, icon, primary ? "47,106,84" : "41,61,83", primary ? "true" : "false",
+            command, tooltip, icon, destructive ? "125,49,44" : primary ? "47,106,84" : "41,61,83",
+            primary ? "true" : "false",
             text[0] ? xmlText(S(text)).c_str() : "");
     }
 
@@ -724,18 +1026,20 @@ struct RLAudioPlaygroundPage::Content {
 
     void openFilters(const std::string& id)
     {
-        if (filterDialog) return;
+        if (filterDialog || page.hasModalControl()) return;
         filterChannel = id;
         filterDialog = std::make_shared<PitchFilterDialog>();
-        page.addControl(filterDialog, filterPlacement);
+        page.addControl(filterDialog, dialogPlacement);
         page.setModalControl(filterDialog);
         showFilterStep(FilterStep::Catalog);
     }
 
     void closeFilters()
     {
-        page.removeControl(filterDialog, filterPlacement);
+        page.removeControl(filterDialog, dialogPlacement);
         filterDialog.reset();
+        pendingFilterDeletion.reset();
+        filterCatalogScroll.reset();
     }
 
     bool recordingFilter() const { return filterChannel.rfind("recording:", 0) == 0; }
@@ -763,7 +1067,6 @@ struct RLAudioPlaygroundPage::Content {
         switch (step) {
         case FilterStep::Catalog: {
             filterCommands.clear();
-            xml += filterTitle("AudioFilters");
             int command = FilterRow;
             for (const bool active : {true, false}) {
                 std::string list = R"(<table width="100%">)";
@@ -772,12 +1075,17 @@ struct RLAudioPlaygroundPage::Content {
                     if (filters.active(filterChannel, id) != active) continue;
                     const auto caption = filter.name + "  " + RLAnalogTuner::noteName(filter.low) + " - " +
                         RLAnalogTuner::noteName(filter.high);
-                    list += R"(<tr><td width="85%"><text height="2.2sc" font-size="2.2sc" padding="0.5sc">)" + xmlText(caption) +
-                        R"(</text></td><td width="15%">)";
+                    list += R"(<tr><td width="74%"><text width="100%" height="2.2sc" font-size="2.2sc"
+                        padding="0.5sc" fit-text-to-width="true">)" + xmlText(caption) +
+                        R"(</text></td><td width="13%">)";
                     list += filterButton(command, active ? "" : "AudioFilterPlus",
                         active ? "AudioDeactivateFilter" : "AudioActivateFilter", active ? "x.png" : "");
+                    filterCommands.emplace(command++, std::make_pair(id,
+                        active ? FilterRowAction::Deactivate : FilterRowAction::Activate));
+                    list += R"(</td><td width="13%">)" +
+                        filterButton(command, "", "AudioDeleteFilter", "trash-bin.png");
+                    filterCommands.emplace(command++, std::make_pair(id, FilterRowAction::Delete));
                     list += "</td></tr>";
-                    filterCommands.emplace(command++, std::make_pair(id, !active));
                 }
                 const bool empty = firstCommand == command;
                 xml += filterTitle(active ? (empty ? "AudioNoActiveFilters" : "AudioActiveFilters") :
@@ -788,6 +1096,14 @@ struct RLAudioPlaygroundPage::Content {
                 filterButton(FilterDone, "AudioFilterClose") + "</td></tr>";
             break;
         }
+        case FilterStep::ConfirmDelete:
+            xml += filterTitle("AudioDeleteFilter");
+            xml += row(R"(<text width="100%" height="2.5sc" font="arialbd.ttf" font-size="2.4sc"
+                fit-text-to-width="true">)" + xmlText(filters.presets.at(*pendingFilterDeletion).name) + "</text>");
+            xml += row(filterText("AudioConfirmDeleteFilter", "2.1sc"));
+            xml += row(filterButton(FilterConfirmDelete, "AudioFilterDelete", "", "", false, true) +
+                filterButton(FilterDone, "AudioFilterCancel"));
+            break;
         case FilterStep::Low:
         case FilterStep::High: {
             calibration = {};
@@ -828,6 +1144,10 @@ struct RLAudioPlaygroundPage::Content {
         xml += row(R"(<text name="filterStatus" width="100%" height="2.1sc" font-size="2.1sc"
             hide-when-empty="true" textcolor="255,175,153"/>)");
         filterDialog->setXML(xml + "</table></div>");
+        if (step == FilterStep::Catalog && filterCatalogScroll) {
+            filterDialog->getXMLControl()->setScrollPos(*filterCatalogScroll);
+            filterCatalogScroll.reset();
+        }
         if (step == FilterStep::Low || step == FilterStep::High)
             filterDialog->updateTuner(nullptr, true);
     }
@@ -857,23 +1177,74 @@ struct RLAudioPlaygroundPage::Content {
         }
     }
 
+    void deleteFilter(int id)
+    {
+        auto next = filters;
+        next.erasePreset(id);
+        std::vector<std::string> inputs, recordings;
+        bool reanalyzeCurrent = false;
+        for (const auto& [channel, active] : filters.channels) {
+            if (!active.count(id) || filters.activeMask(channel) == next.activeMask(channel)) continue;
+            if (channel.rfind("input:", 0) == 0) {
+                inputs.push_back(channel);
+            } else if (channel == filterChannel) {
+                reanalyzeCurrent = true;
+            } else if (channel.rfind("recording:", 0) == 0) {
+                recordings.push_back(channel);
+            }
+        }
+        if (!saveFilters(std::move(next))) {
+            filterStatus("AudioFilterSaveFailed");
+            return;
+        }
+        for (const auto& channel : inputs)
+            monitor.setInputPitchMask(channel.substr(6), filters.activeMask(channel));
+
+        // The monitor prioritizes newer revisions. Queue the open recording first, with the highest revision.
+        auto backgroundRevision = analysisRevision;
+        analysisRevision += recordings.size();
+        if (reanalyzeCurrent)
+            monitor.reanalyzeRecording(filterChannel.substr(10), filters.activeMask(filterChannel), ++analysisRevision);
+        for (const auto& channel : recordings)
+            monitor.reanalyzeRecording(channel.substr(10), filters.activeMask(channel), ++backgroundRevision);
+
+        pendingFilterDeletion.reset();
+        filterDialog->transitionTo([this, reanalyzeCurrent] {
+            showFilterStep(reanalyzeCurrent ? FilterStep::Progress : FilterStep::Catalog);
+        });
+    }
+
     void handleFilterCommand(int command)
     {
         if (command == FilterDone) {
             if (filterStep == FilterStep::Catalog) closeFilters();
-            else if (filterStep != FilterStep::Progress) showFilterStep(FilterStep::Catalog);
+            else if (filterStep == FilterStep::ConfirmDelete) {
+                pendingFilterDeletion.reset();
+                filterDialog->transitionTo([this] { showFilterStep(FilterStep::Catalog); });
+            } else if (filterStep != FilterStep::Progress) showFilterStep(FilterStep::Catalog);
             return;
         }
         if (filterStep == FilterStep::Catalog) {
             if (command == FilterNew) {
                 calibrationDevices.clear();
-                calibrationSource = recordingFilter() ? "" : filterChannel.substr(6);
+                const auto source = recordingFilter() ? "" : filterChannel.substr(6);
+                if (source != calibrationSource) filterDialog->clearTuner();
+                calibrationSource = source;
                 showFilterStep(FilterStep::Low);
             } else if (const auto action = filterCommands.find(command); action != filterCommands.end()) {
-                auto next = filters;
-                next.setActive(filterChannel, action->second.first, action->second.second);
-                applyFilters(std::move(next));
+                const auto [id, kind] = action->second;
+                if (kind == FilterRowAction::Delete) {
+                    pendingFilterDeletion = id;
+                    filterCatalogScroll = filterDialog->getXMLControl()->getScrollPos();
+                    filterDialog->transitionTo([this] { showFilterStep(FilterStep::ConfirmDelete); });
+                } else {
+                    auto next = filters;
+                    next.setActive(filterChannel, id, kind == FilterRowAction::Activate);
+                    applyFilters(std::move(next));
+                }
             }
+        } else if (filterStep == FilterStep::ConfirmDelete && command == FilterConfirmDelete && pendingFilterDeletion) {
+            deleteFilter(*pendingFilterDeletion);
         } else if (command == FilterNext && (filterStep == FilterStep::Low || filterStep == FilterStep::High)) {
             const auto pitch = audio::parsePitch(filterDialog->getInputValue("filterValue"), stringmanager.getLang() == "HR");
             if (!pitch) return filterStatus("AudioInvalidFilterNote");
@@ -929,6 +1300,7 @@ struct RLAudioPlaygroundPage::Content {
             if (picked != calibrationSource) {
                 calibrationSource = picked;
                 calibration = {};
+                filterDialog->clearTuner();
                 if (!autoEnteredNote.empty() && filterDialog->getInputValue("filterValue") == autoEnteredNote)
                     xml->set_text("filterValue", "");
                 autoEnteredNote.clear();
@@ -972,7 +1344,7 @@ struct RLAudioPlaygroundPage::Content {
 
     void updateFilterDialog(const audio::MonitorSnapshot& snapshot)
     {
-        if (!filterDialog) return;
+        if (!filterDialog || filterDialog->transitioning()) return;
         if (filterDialog->dismissed) {
             filterDialog->dismissed = false;
             handleFilterCommand(FilterDone);
@@ -1024,6 +1396,7 @@ struct RLAudioPlaygroundPage::Content {
         case Error::Capture: mediaStatus = S("AudioCaptureError"); break;
         case Error::Save: mediaStatus = S("AudioSaveError"); break;
         case Error::Playback: mediaStatus = S("AudioPlaybackError"); break;
+        case Error::Metronome: mediaStatus = S("AudioMetronomeUnavailable"); break;
         case Error::Transcription: mediaStatus = S("AudioTranscriptionError"); break;
         case Error::Erase:
             deleting.clear();
@@ -1041,10 +1414,27 @@ struct RLAudioPlaygroundPage::Content {
     int activeTempo = tempo;
     double pitch = pitchSetting();
     bool split = false, settingsOpen = false;
+    bool metronomePlaying = false;
+    RLColorPulseEffect titlePulse{{25, 38, 58, 255}, {60, 92, 140, 255}, 15, audio::Metronome::clickDurationMs};
     std::string outputId = syssettings.getStr(sysparams::audioOutputKey);
+    bool preferExclusive =
+#ifdef _WIN32
+        !syssettings.hasInt(sysparams::audioExclusiveMonitorKey) ||
+        syssettings.getInt(sysparams::audioExclusiveMonitorKey) == 1;
+#else
+        false;
+#endif
     OutputState outputState = OutputState::Unselected;
+    MonitorMode monitorMode = MonitorMode::Shared;
     audio::PitchFilters filters = audio::PitchFilters::decode(syssettings.getStr(sysparams::audioFiltersKey));
-    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorMasks(filters), inferenceIntervalSetting()};
+    std::vector<Preference> preferences = layoutSetting();
+#ifdef _WIN32
+    audio::AudioInputGains inputGains = loadInputGains();
+#else
+    audio::AudioInputGains inputGains;
+#endif
+    audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorMasks(filters), inferenceIntervalSetting(),
+        minimizedAudioStreams(preferences), preferExclusive, inputGains};
     std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
         (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
     RLAudioPlaygroundPage& page;
@@ -1053,14 +1443,18 @@ struct RLAudioPlaygroundPage::Content {
     std::shared_ptr<PlaygroundSettings> settingsBar;
     std::shared_ptr<RLStreamLayout> panel;
     std::vector<audio::AudioDevice> outputs;
+#ifdef _WIN32
+    std::shared_ptr<AudioInputSettingsDialog> inputSettingsDialog;
+#endif
+    std::vector<std::string> sharedFallbackDevices;
     std::map<std::string, bool> monitoring;
     std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
+    std::map<std::string, audio::ScoreMeter> inputMeters;
     std::map<std::string, std::shared_ptr<RLAudioStream>> audioCards;
     std::map<std::string, std::shared_ptr<RLAudioStream>> savedCards;
     std::map<std::string, Panels> audioPanels;
     std::map<std::string, std::shared_ptr<RLVideoStream>> videoCards;
     std::vector<audio::InputNoteEvent> noteEvents;
-    std::vector<Preference> preferences = layoutSetting();
     std::set<std::string> restored, deleting;
     std::string fullscreen, mediaStatus, tuningStatus;
     std::uint64_t lastError = 0;
@@ -1072,7 +1466,9 @@ struct RLAudioPlaygroundPage::Content {
     FilterStep filterStep = FilterStep::Catalog;
     std::string filterChannel, calibrationSource, autoEnteredNote;
     std::vector<audio::AudioDevice> calibrationDevices;
-    std::map<int, std::pair<int, bool>> filterCommands;
+    std::map<int, std::pair<int, FilterRowAction>> filterCommands;
+    std::optional<int> pendingFilterDeletion;
+    std::optional<r::Vector2> filterCatalogScroll;
     struct {
         std::set<std::uint64_t> attacks;
         std::uint64_t lastEnd = 0;
@@ -1118,20 +1514,33 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
             content->panel->setFooterVisible(content->settingsOpen);
             content->updateToolbar();
         }
+        if (command->id == ToggleMetronome) content->monitor.toggleMetronome();
     }
     if (content->settingsOpen && content->fullscreen.empty()) {
-        if (const auto command = content->settingsBar->processCommands())
-            content->finishEdit(true, true, command->id);
+        if (const auto command = content->settingsBar->processCommands()) {
+            if (command->id == RetryExclusive) content->monitor.retryExclusiveDevices();
+            else content->finishEdit(true, true, command->id);
+        }
         const auto selected = content->settingsBar->getDrawItemByName("output")->getInputValue();
-        if (selected != content->outputId) {
+        bool exclusive = false;
+#ifdef _WIN32
+        exclusive = content->settingsBar->getDrawItemByName("monitor-mode")->getInputValue() == "exclusive";
+#endif
+        if (selected != content->outputId || exclusive != content->preferExclusive) {
+            if (selected != content->outputId)
+                syssettings.set(sysparams::audioOutputKey, selected);
+            if (exclusive != content->preferExclusive)
+                syssettings.set(sysparams::audioExclusiveMonitorKey, exclusive ? 1 : 0);
             content->outputId = selected;
-            syssettings.set(sysparams::audioOutputKey, selected);
-            content->monitor.selectOutput(selected);
+            content->preferExclusive = exclusive;
+            content->monitor.selectOutput(selected, exclusive);
             content->updateSettingsStatus();
+            content->updateToolbar();
         }
     }
 
     const auto snapshot = content->monitor.readNotation(content->noteEvents);
+    content->updateMetronome(snapshot->metronomePlaying);
     content->processNotes();
     const bool errorChanged = content->updateError(*snapshot);
     const bool outputsChanged = content->outputs != snapshot->outputs;
@@ -1139,12 +1548,22 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         content->outputs = snapshot->outputs;
         content->updateOutputs();
     }
-    if (outputsChanged || content->outputState != snapshot->outputState || errorChanged) {
+    const bool fallbackChanged = content->sharedFallbackDevices != snapshot->sharedFallbackDevices;
+    if (fallbackChanged) {
+        content->sharedFallbackDevices = snapshot->sharedFallbackDevices;
+        content->updateToolbar();
+    }
+    if (outputsChanged || fallbackChanged || content->outputState != snapshot->outputState ||
+        content->monitorMode != snapshot->monitorMode || errorChanged) {
         content->outputState = snapshot->outputState;
+        content->monitorMode = snapshot->monitorMode;
         content->updateSettingsStatus();
     }
     content->sync(*snapshot);
     content->updateTunerInputs(*snapshot);
     content->updateFilterDialog(*snapshot);
+#ifdef _WIN32
+    content->updateInputSettingsDialog();
+#endif
     return nullptr;
 }

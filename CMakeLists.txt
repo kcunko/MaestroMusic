@@ -212,6 +212,8 @@ if(BUILD_TESTING)
 
     add_executable(StreamMediaTests
         tests/StreamMediaTests.cpp
+        template/helpers/AudioInput.cpp
+        template/helpers/AudioMonitor.cpp
         template/helpers/AudioRecording.cpp
         template/helpers/AudioRecordingAnalysis.cpp
         template/helpers/AudioInputAnalysis.cpp
@@ -231,6 +233,7 @@ if(BUILD_TESTING)
 
     add_executable(StreamLayoutTests
         tests/StreamLayoutTests.cpp
+        template/helpers/AudioInputAnalysis.cpp
         template/helpers/CameraPreview.cpp
         template/helpers/FFmpegVideoCapture.cpp
         template/helpers/helpers.cpp
