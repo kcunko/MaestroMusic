@@ -51,21 +51,21 @@ AudioMeter98;9/8;9/8
 AudioScoreUnavailable;Score rendering unavailable;Prikaz partiture nije dostupan
 
 AudioReferenceA;A4;A4
-AudioInvalidTuning;Enter BPM 30?300 and an A4 frequency greater than zero;Unesite BPM od 30 do 300 i frekvenciju A4 ve?u od nule
-StreamPin;Pin to screen;Prikva?i na zaslon
-StreamUnpin;Unpin from screen;Otkva?i sa zaslona
+AudioInvalidTuning;Enter BPM 30?300 and an A4 frequency greater than zero;Unesite BPM od 30 do 300 i frekvenciju A4 veću od nule
+StreamPin;Pin to screen;Prikvači na zaslon
+StreamUnpin;Unpin from screen;Otkvači sa zaslona
 StreamHide;Hide stream;Sakrij kanal
 StreamFullscreen;Fullscreen;Cijeli zaslon
-StreamExitFullscreen;Exit fullscreen;Iza?i iz prikaza preko cijelog zaslona
-StreamClear;Clear stream;O?isti kanal
+StreamExitFullscreen;Exit fullscreen;Izađi iz prikaza preko cijelog zaslona
+StreamClear;Clear stream;Očisti kanal
 AudioStartRecording;Record;Snimi
 AudioStopRecording;Stop recording;Zaustavi snimanje
 AudioSaveRecording;Save recording;Spremi snimku
-AudioDeleteRecording;Delete recording;Obri?i snimku
+AudioDeleteRecording;Delete recording;Obriši snimku
 AudioRecording;Recording;Snimka
 AudioPlay;Play recording;Reproduciraj snimku
 AudioPause;Pause playback;Pauziraj reprodukciju
-AudioCaptureError;Recording stopped because capture or writing failed;Snimanje je zaustavljeno zbog gre?ke pri zahvatu ili pisanju
+AudioCaptureError;Recording stopped because capture or writing failed;Snimanje je zaustavljeno zbog greške pri zahvatu ili pisanju
 AudioSaveError;Could not save recording;Spremanje snimke nije uspjelo
 AudioPlaybackError;Playback unavailable. Select an available output.;Reprodukcija nije dostupna. Odaberite dostupan izlaz.
 AudioEraseError;Could not delete recording;Brisanje snimke nije uspjelo
@@ -75,32 +75,44 @@ AudioShowNotes;Show notes;Prikaži note
 AudioHideNotes;Hide notes;Sakrij note
 AudioShowTuner;Show chromatic tuner;Prikaži kromatski štimer
 AudioHideTuner;Hide chromatic tuner;Sakrij kromatski štimer
-AudioFilters;Audio filters;Audio filtri
-AudioActiveFilters;Active filters;Aktivni filtri
-AudioNoActiveFilters;No active filters;Nema aktivnih filtera
-AudioAvailableFilters;Available filters;Dostupni filtri
-AudioNoAvailableFilters;No available filters;Nema dostupnih filtera
-AudioActivateFilter;Activate;Aktiviraj
-AudioDeactivateFilter;Deactivate;Deaktiviraj
-AudioDeleteFilter;Delete filter;Obriši filtar
-AudioConfirmDeleteFilter;This filter will be removed from all audio streams that use it.;Ovaj će se filtar ukloniti sa svih audio streamova koji ga koriste.
-AudioFilterDelete;Delete;Obriši
-AudioFilterPlus;+;+
-AudioNewFilter;New filter;Novi filtar
-AudioFilterClose;Close;Zatvori
-AudioFilterCancel;Cancel;Otkaži
-AudioFilterNext;Next;Dalje
-AudioFilterSave;Save;Snimi
-AudioFilterRetry;Try again;Pokušaj ponovno
-AudioEnterLowestNote;Set the lowest note;Zadaj najnižu notu
-AudioEnterHighestNote;Set the highest note;Zadaj najvišu notu
+AudioInstruments;Instruments;Instrumenti
+AudioActiveInstruments;Active instrument;Aktivni instrument
+AudioNoActiveInstruments;No active instrument;Nema aktivnog instrumenta
+AudioAvailableInstruments;Available instruments;Dostupni instrumenti
+AudioNoAvailableInstruments;No available instruments;Nema dostupnih instrumenata
+AudioActivateInstrument;Activate instrument;Aktiviraj instrument
+AudioDeactivateInstrument;Deactivate instrument;Deaktiviraj instrument
+AudioDeleteInstrument;Delete instrument;Obriši instrument
+AudioConfirmDeleteInstrument;This instrument will be removed from every audio channel that uses it.;Instrument će se ukloniti sa svih audio kanala na kojima je aktivan.
+AudioInstrumentDelete;Delete;Obriši
+AudioInstrumentPlus;+;+
+AudioNewInstrument;New instrument;Novi instrument
+AudioInstrumentClose;Close;Zatvori
+AudioInstrumentCancel;Cancel;Otkaži
+AudioInstrumentNext;Next;Dalje
+AudioInstrumentSave;Save;Spremi
+AudioInstrumentRetry;Try again;Pokušaj ponovno
+AudioInstrumentSettings;Instrument settings;Postavke instrumenta
+AudioInstrumentRange;Range;Raspon
+AudioInstrumentOpenStrings;Open strings;Otvorene žice
+AudioCompleteTuning;Complete tuning;Dovrši ugađanje
+AudioEnterStringCount;How many strings does the instrument have?;Koliko žica ima instrument?
+AudioInvalidStringCount;Enter a positive whole number.;Upiši pozitivan cijeli broj.
+AudioEnterOpenString;Set the open string pitch;Zadaj ton otvorene žice
+AudioStringNumber;String %zu of %d;žica %zu od %d
+AudioEnterHighestNote;Set the highest playable note;Zadaj najvišu svirljivu notu
 AudioRepeatNote;Play the same note three times or enter it with its octave (A4):;Odsviraj istu notu tri puta ili je upiši s oktavom (A4):
-AudioChooseLiveInput;Choose a live input;Odaberi živi ulaz
-AudioEnterFilterName;Enter the filter name;Upiši naziv filtra
-AudioInvalidFilterNote;Enter a valid note with its octave (A4).;Upiši valjanu notu s oktavom (A4).
-AudioInvalidFilterRange;The highest note must be at or above the lowest note.;Najviša nota mora biti jednaka najnižoj ili viša od nje.
-AudioInvalidFilterName;Enter a filter name.;Upiši naziv filtra.
-AudioFilterSaveFailed;Could not save the filters.;Spremanje filtara nije uspjelo.
+AudioChooseLiveInput;Choose a live input;Odaberi ulaz uživo
+AudioEnterInstrumentName;Enter the instrument name;Upiši naziv instrumenta
+AudioInvalidInstrumentNote;Enter a valid note with its octave (A4).;Upiši valjanu notu s oktavom (A4).
+AudioInvalidInstrumentRange;The highest playable note must be at or above every open string.;Najviša svirljiva nota mora biti jednaka ili viša od tona svake otvorene žice.
+AudioInvalidInstrumentName;Enter an instrument name.;Upiši naziv instrumenta.
+AudioInstrumentSaveFailed;Could not save the instruments.;Spremanje instrumenata nije uspjelo.
+AudioFilterSignalBeforeRecognition;Also filter the signal before detecting notes;Filtriraj i signal prije prepoznavanja nota
+AudioNotationStaff;Notes;Note
+AudioNotationTab;TAB;TAB
+AudioTabNeedsInstrument;Choose an instrument or complete its tuning to show TAB.;Odaberi instrument ili dovrši njegovo ugađanje za prikaz TAB-a.
+AudioTabUnplayableNotes;Some notes have no available position on this instrument.;Za neke note nema dostupnog položaja na ovom instrumentu.
 AudioRecalculatingNotes;Recalculating notes...;Ponovno analiziram note...
 AudioRecalculateFailed;Could not recalculate notes for this recording.;Rekalkuliranje nota ove snimke nije uspjelo.
 AudioTranscriptionError;Audio transcription failed.;Prepoznavanje nota nije uspjelo.
