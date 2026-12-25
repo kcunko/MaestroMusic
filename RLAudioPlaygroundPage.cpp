@@ -27,8 +27,8 @@ namespace {
 
 constexpr r::Color pageBackground{10, 17, 29, 255};
 enum PlaygroundCommand {
-    Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown, ToggleMetronome, RetryExclusive,
-    CloseInputSettings
+    Back = 100, SwitchLayout, ToggleSettings, BpmUp, BpmDown, PitchUp, PitchDown, ToggleMetronome,
+    CloseInputSettings, ConfirmRecordingDelete, CancelRecordingDelete
 };
 enum InstrumentCommand {
     InstrumentDone = 300, InstrumentNew, InstrumentNext, InstrumentSave, InstrumentRetry,
@@ -44,6 +44,15 @@ std::string xmlText(const std::string& value)
 {
     return boost::property_tree::xml_parser::encode_char_entities(value);
 }
+
+class RecordingDeleteDialog : public RLCenteredXMLDialog {
+public:
+    using RLCenteredXMLDialog::RLCenteredXMLDialog;
+    bool processInput(const RLInputData& input) override
+    {
+        return (input.cancel && getXMLControl()->triggerDefaultButton()) || RLCenteredXMLDialog::processInput(input);
+    }
+};
 
 audio::Instruments loadInstruments()
 {
@@ -422,7 +431,6 @@ private:
 
 struct RLAudioPlaygroundPage::Content {
     using OutputState = audio::MonitorSnapshot::OutputState;
-    using MonitorMode = audio::MonitorSnapshot::MonitorMode;
     using Error = audio::MonitorSnapshot::Error;
 
     explicit Content(RLAudioPlaygroundPage& page, std::function<void()> goBack)
@@ -454,8 +462,7 @@ struct RLAudioPlaygroundPage::Content {
     void updateToolbar()
     {
         const auto* metronomeBackground = metronomePlaying ? "84,204,125" : "136,146,158";
-        const bool sharedFallback = preferExclusive && !sharedFallbackDevices.empty();
-        const auto* settingsBackground = sharedFallback ? "132,91,36" : settingsOpen ? "55,79,113" : "40,59,86";
+        const auto* settingsBackground = settingsOpen ? "55,79,113" : "40,59,86";
         toolbar->setXML(strprintf(
             R"(<div bgcolor="25,38,58" textcolor="white" padding="0.675sc">
                 <button icon="home.png" icon-height="4.95sc" height="6.45sc" margin-right="1sc" cmd="%d"/>
@@ -466,14 +473,12 @@ struct RLAudioPlaygroundPage::Content {
                     tooltip-key="%s" cmd="%d"/>
                 <button align="right" icon="%s" icon-height="4.95sc" height="6.45sc" margin-right="0.7sc" cmd="%d"/>
                 <button align="right" icon="settings.png" icon-height="4.95sc" height="6.45sc"
-                    padding-left="0.4sc" padding-right="0.4sc" font="arialbd.ttf" font-size="2.15sc"
-                    bgcolor="%s" tooltip-key="%s" cmd="%d">%s</button>
+                    padding-left="0.4sc" padding-right="0.4sc" bgcolor="%s" cmd="%d"/>
             </div>)",
             Back, xmlText(S("Playground")).c_str(), metronomeBackground, metronomeBackground,
             metronomePlaying ? "AudioDisableMetronome" : "AudioEnableMetronome", ToggleMetronome,
             split ? "overlapping-charts.png" : "stacked-charts.png",
-            SwitchLayout, settingsBackground, sharedFallback ? "AudioExclusiveFallbackNotice" : "", ToggleSettings,
-            sharedFallback ? xmlText(S("AudioSharedMonitor")).c_str() : ""));
+            SwitchLayout, settingsBackground, ToggleSettings));
         panel->measureChrome();
     }
 
@@ -499,16 +504,9 @@ struct RLAudioPlaygroundPage::Content {
                 <option value="exclusive">AudioExclusiveMonitor</option>
             </select>
         </td>)";
-        const auto exclusiveFallbackControls = strprintf(
-            R"(<button cmd="%d" align="center" font="arialbd.ttf" font-size="2.15sc" height="4sc"
-                padding="0.55sc" bgcolor="49,71,102">%s</button>
-            <text name="exclusive-fallback" align="center" width="100%%" hide-when-empty="true"
-                font="arial.ttf" height="2.15sc"/>)",
-            RetryExclusive, xmlText(S("AudioRetryExclusive")).c_str());
 #else
         const char* outputWidth = "42scavg";
         const char* monitorModeControl = "";
-        const std::string exclusiveFallbackControls;
 #endif
         const auto tuningInput = [](const char* name, const std::string& value, const char* width,
                                     int increase, int decrease) {
@@ -549,16 +547,16 @@ struct RLAudioPlaygroundPage::Content {
                     %s
                     <td align="center" padding-left="0.5sc"><text font="arial.ttf" height="2.15sc">%s</text></td>
                 </tr></table>
-                %s
+                <text name="output-mode-status" align="center" width="100%%" hide-when-empty="true"
+                    font="arial.ttf" height="2.15sc"/>
                 <text name="status" align="center" width="100%%" hide-when-empty="true" font="arial.ttf" height="2.15sc"/>
             </div>)",
             outputWidth, xmlText(S("AudioMonitorOutput")).c_str(), monitorModeControl,
             xmlText(S("AudioBpm")).c_str(), tuningInput("bpm", std::to_string(tempo), "8scavg", BpmUp, BpmDown).c_str(),
             xmlText(S("AudioReferenceA")).c_str(), tuningInput("pitch", pitchText(pitch), "10scavg", PitchUp, PitchDown).c_str(),
-            xmlText(S("AudioHertz")).c_str(), exclusiveFallbackControls.c_str()));
+            xmlText(S("AudioHertz")).c_str()));
 #ifdef _WIN32
         settingsBar->getDrawItemByName("monitor-mode")->setSelectedOption(preferExclusive ? 1 : 0);
-        settingsBar->setButtonEnabled(RetryExclusive, false);
 #endif
         settingsBar->clearFocus();
         panel->measureChrome();
@@ -683,24 +681,19 @@ struct RLAudioPlaygroundPage::Content {
 
     void updateSettingsStatus()
     {
-        const bool selectedAvailable = std::any_of(outputs.begin(), outputs.end(), [this](const auto& device) {
+        const auto selected = std::find_if(outputs.begin(), outputs.end(), [this](const auto& device) {
             return device.id == outputId;
         });
         const auto status = !tuningStatus.empty() ? tuningStatus : !mediaStatus.empty() ? mediaStatus :
-            outputState == OutputState::Unavailable && selectedAvailable ? S("AudioOutputUnavailable") :
-            monitorMode == MonitorMode::Exclusive ? S("AudioExclusiveMonitorActive") : "";
+            outputState == OutputState::Unavailable && selected != outputs.end() ? S("AudioOutputUnavailable") : "";
         settingsBar->set_text("status", status);
-#ifdef _WIN32
-        const bool fallback = preferExclusive && !sharedFallbackDevices.empty();
-        std::string devices;
-        for (const auto& name : sharedFallbackDevices) {
-            if (!devices.empty()) devices += ", ";
-            devices += name.empty() ? S("AudioDefaultOutput") : name;
+        std::string outputStatus;
+        if (openedOutputId == outputId && openedOutputExclusive && *openedOutputExclusive != preferExclusive) {
+            const auto name = selected == outputs.end() ? S("AudioDefaultOutput") : selected->name;
+            outputStatus = strprintf(S(*openedOutputExclusive ? "AudioOutputOpenedExclusive" : "AudioOutputOpenedShared").c_str(),
+                name.c_str());
         }
-        settingsBar->set_text("exclusive-fallback",
-            fallback ? strprintf(S("AudioExclusiveFallbackDevices").c_str(), devices.c_str()) : "");
-        settingsBar->setButtonEnabled(RetryExclusive, fallback);
-#endif
+        settingsBar->set_text("output-mode-status", outputStatus);
         panel->measureChrome();
     }
 
@@ -926,6 +919,7 @@ struct RLAudioPlaygroundPage::Content {
         const bool monitored = !monitoring.count(inputId) || monitoring.at(inputId);
         card->setTitle(pref.name);
         card->update(input ? input->analysis : nullptr, split, monitored, tempo, historySeconds);
+        card->setCaptureStatus(recording, input ? input->recordedFrames : 0);
         card->setPanels(panels.staff, panels.tuner);
         configureNotation(*card, pref);
         if (row.visible || row.hidden) {
@@ -974,29 +968,52 @@ struct RLAudioPlaygroundPage::Content {
     {
         auto row = entry(pref, true);
         auto& card = savedCards[pref.id];
-        if (!card) card = std::make_shared<RLAudioStream>(pref.name, nullptr, clip.score, engraver);
+        if (!card) {
+            card = std::make_shared<RLAudioStream>(pref.name, nullptr, clip.score, engraver);
+            card->setRecordingCallbacks(
+                [this, source = clip.file.id](std::uint64_t frame, std::uint64_t seekRevision,
+                    std::uint64_t fileRevision, bool pause) {
+                    monitor.seekRecording(source, frame, seekRevision, fileRevision, pause);
+                },
+                [this, source = clip.file.id](audio::RecordingRange range, std::size_t points, std::uint64_t revision) {
+                    monitor.requestRecordingWaveform(source, range, points, revision);
+                });
+        }
         card->setScore(clip.score);
         card->update(clip.analysis, false, true, tempo, historySeconds);
         card->setTitle(pref.name);
-        card->setRecordingPosition(clip.progress, static_cast<double>(clip.file.frames) / audio::sampleRate);
+        card->setRecordingPosition(clip.file.frames, clip.cursorFrame, clip.seekRevision, clip.fileRevision,
+            clip.playing, clip.editing, clip.waveform);
         const bool staff = audioPanels[pref.id].staff;
         card->setPanels(staff, false);
         configureNotation(*card, pref);
+        const auto selection = card->recordingSelection();
+        const bool partial = selection && selection->size() < clip.file.frames;
+        const bool available = !deleting.count(pref.id) && !clip.editing;
         card->setActions({
             {clip.playing ? "parallel-bars.png" : "right-triangle.png", clip.playing ? "AudioPause" : "AudioPlay",
-                clip.playing, !deleting.count(pref.id)},
+                clip.playing, available},
             {"downward-arrow.png", "StreamHide"}, fullButton(fullscreen == pref.id),
-            {"trash-bin.png", "AudioDeleteRecording", false, !deleting.count(pref.id)},
+            {"trash-bin.png", partial ? "AudioDeleteRecordingSelection" : "AudioDeleteRecording", clip.editing, available},
             statusButton("note.png", staff ? "AudioHideNotes" : "AudioShowNotes", staff),
             statusButton("filter.png", "AudioInstruments", instruments.active(pref.id))},
-            [this, id = pref.id, source = clip.file.id](std::size_t action) {
+            [this, id = pref.id, source = clip.file.id, title = pref.name,
+                frames = clip.file.frames, revision = clip.fileRevision](std::size_t action) {
+                const auto selection = savedCards.at(id)->recordingSelection();
                 switch (action) {
-                case 0: media(AudioAction::PlayPause, source); break;
+                case 0:
+                    clearMediaStatus();
+                    monitor.playPauseRecording(source, selection, revision);
+                    break;
                 case 1: hide(id, true); break;
                 case 2: zoom(id); break;
                 case 3:
-                    deleting.insert(id);
-                    media(AudioAction::Erase, source);
+                    if (selection && selection->size() < frames) {
+                        clearMediaStatus();
+                        monitor.cutRecordingRange(source, *selection, revision);
+                    } else {
+                        confirmRecordingDelete(id, source, title);
+                    }
                     break;
                 case 4: audioPanels[id].staff = !audioPanels[id].staff; break;
                 case 5: openInstruments(id); break;
@@ -1004,6 +1021,36 @@ struct RLAudioPlaygroundPage::Content {
             });
         attach(row, card);
         return row;
+    }
+
+    void confirmRecordingDelete(const std::string& id, const std::string& source, const std::string& title)
+    {
+        if (deleteDialog) return;
+        const auto message = strprintf(S("AudioConfirmDeleteRecording").c_str(), title.c_str());
+        const auto xml = R"(<div width="100%" padding="1.3sc" align="center" font="arial.ttf">)" +
+            strprintf(R"(<text width="100%%" font-size="2.3sc" margin-bottom="0.7sc">%s</text><br/>)",
+                xmlText(message).c_str()) +
+            instrumentButton(CancelRecordingDelete, "AudioCancelRecordingDelete", "", "", true) +
+            instrumentButton(ConfirmRecordingDelete, "AudioDeleteRecording", "", "", false, true) + "</div>";
+        deleteDialog = std::make_shared<RecordingDeleteDialog>(xml, 0.f, 0.f,
+            RLDrawItem::parse_dimensions("58sc", nullptr, RLScreenScaleAxis::Width), 0.f);
+        pendingRecordingDelete = {id, source};
+        page.addControl(deleteDialog, dialogPlacement);
+        page.setModalControl(deleteDialog);
+    }
+
+    void updateRecordingDeleteDialog()
+    {
+        if (!deleteDialog) return;
+        const auto command = deleteDialog->processCommands();
+        if (!command) return;
+        if (command->id == ConfirmRecordingDelete) {
+            deleting.insert(pendingRecordingDelete.first);
+            media(AudioAction::Erase, pendingRecordingDelete.second);
+        }
+        page.removeControl(deleteDialog, dialogPlacement);
+        deleteDialog.reset();
+        pendingRecordingDelete = {};
     }
 
     RLStreamLayout::Entry videoRow(const Preference& pref, const LocalVideoDevice* device)
@@ -1465,12 +1512,17 @@ struct RLAudioPlaygroundPage::Content {
         }
     }
 
-    void media(AudioAction action, const std::string& id)
+    void clearMediaStatus()
     {
         if (!mediaStatus.empty()) {
             mediaStatus.clear();
             updateSettingsStatus();
         }
+    }
+
+    void media(AudioAction action, const std::string& id)
+    {
+        clearMediaStatus();
         monitor.act(action, id);
     }
 
@@ -1484,6 +1536,7 @@ struct RLAudioPlaygroundPage::Content {
         case Error::Playback: mediaStatus = S("AudioPlaybackError"); break;
         case Error::Metronome: mediaStatus = S("AudioMetronomeUnavailable"); break;
         case Error::Transcription: mediaStatus = S("AudioTranscriptionError"); break;
+        case Error::Edit: mediaStatus = S("AudioEditRecordingError"); break;
         case Error::Erase:
             deleting.clear();
             mediaStatus = S("AudioEraseError");
@@ -1511,7 +1564,8 @@ struct RLAudioPlaygroundPage::Content {
         false;
 #endif
     OutputState outputState = OutputState::Unselected;
-    MonitorMode monitorMode = MonitorMode::Shared;
+    std::string openedOutputId;
+    std::optional<bool> openedOutputExclusive;
     audio::Instruments instruments = loadInstruments();
     std::vector<Preference> preferences = layoutSetting();
 #ifdef _WIN32
@@ -1532,7 +1586,8 @@ struct RLAudioPlaygroundPage::Content {
 #ifdef _WIN32
     std::shared_ptr<AudioInputSettingsDialog> inputSettingsDialog;
 #endif
-    std::vector<std::string> sharedFallbackDevices;
+    std::shared_ptr<RecordingDeleteDialog> deleteDialog;
+    std::pair<std::string, std::string> pendingRecordingDelete;
     std::map<std::string, bool> monitoring;
     std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
     std::map<std::string, audio::ScoreMeter> inputMeters;
@@ -1600,8 +1655,7 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
     }
     if (content->settingsOpen && content->fullscreen.empty()) {
         if (const auto command = content->settingsBar->processCommands()) {
-            if (command->id == RetryExclusive) content->monitor.retryExclusiveDevices();
-            else content->finishEdit(true, true, command->id);
+            content->finishEdit(true, true, command->id);
         }
         const auto selected = content->settingsBar->getDrawItemByName("output")->getInputValue();
         bool exclusive = false;
@@ -1630,17 +1684,15 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         content->outputs = snapshot->outputs;
         content->updateOutputs();
     }
-    const bool fallbackChanged = content->sharedFallbackDevices != snapshot->sharedFallbackDevices;
-    if (fallbackChanged) {
-        content->sharedFallbackDevices = snapshot->sharedFallbackDevices;
-        content->updateToolbar();
-    }
-    if (outputsChanged || fallbackChanged || content->outputState != snapshot->outputState ||
-        content->monitorMode != snapshot->monitorMode || errorChanged) {
+    if (outputsChanged || content->outputState != snapshot->outputState ||
+        content->openedOutputId != snapshot->openedOutputId ||
+        content->openedOutputExclusive != snapshot->openedOutputExclusive || errorChanged) {
         content->outputState = snapshot->outputState;
-        content->monitorMode = snapshot->monitorMode;
+        content->openedOutputId = snapshot->openedOutputId;
+        content->openedOutputExclusive = snapshot->openedOutputExclusive;
         content->updateSettingsStatus();
     }
+    content->updateRecordingDeleteDialog();
     content->sync(*snapshot);
     content->updateTunerInputs(*snapshot);
     content->updateInstrumentDialog(*snapshot);

@@ -234,15 +234,19 @@ if(BUILD_TESTING)
     add_executable(StreamLayoutTests
         tests/StreamLayoutTests.cpp
         template/helpers/AudioInputAnalysis.cpp
+        template/helpers/LiveScore.cpp
+        template/helpers/VerovioScoreRenderer.cpp
         template/helpers/CameraPreview.cpp
         template/helpers/FFmpegVideoCapture.cpp
         template/helpers/helpers.cpp
         template/helpers/FileLoader.cpp
         template/helpers/crypttxt.cpp
+        template/rlcontrols/RLAudioInCrontrol.cpp
+        template/rlcontrols/RLScoreStaff.cpp
         template/rlcontrols/RLVideoStream.cpp
     )
     target_link_libraries(StreamLayoutTests PRIVATE
-        raylib MaestroMiniaudio ffmpeg::ffmpeg opencv_core opencv_imgproc
+        raylib MaestroMiniaudio ffmpeg::ffmpeg opencv_core opencv_imgproc verovio lunasvg::lunasvg
         cryptopp::cryptopp openssl::openssl boost::boost Threads::Threads)
     if(WIN32)
         target_sources(StreamLayoutTests PRIVATE template/winsrc/DeviceEnumerator.cpp)
@@ -251,6 +255,7 @@ if(BUILD_TESTING)
     set_target_properties(StreamLayoutTests PROPERTIES
         RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
         RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests")
+    maestro_copy_verovio(StreamLayoutTests)
     add_test(NAME StreamLayout COMMAND StreamLayoutTests)
     set_tests_properties(StreamLayout PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 20)
 endif()

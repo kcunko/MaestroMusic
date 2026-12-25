@@ -14,10 +14,8 @@ AudioSelectOutput;Choose an audio output;Odaberi audio izlaz
 AudioOutputUnavailable;Audio output unavailable;Audio izlaz nije dostupan
 AudioSharedMonitor;Shared;Dijeljeno
 AudioExclusiveMonitor;Exclusive;Ekskluzivno
-AudioExclusiveMonitorActive;Exclusive audio mode is active.;Ekskluzivni način zvuka je aktivan.
-AudioExclusiveFallbackNotice;Some devices are using shared audio. Open settings for details.;Neki uređaji rade u dijeljenom načinu. Pojedinosti su u postavkama.
-AudioExclusiveFallbackDevices;Using shared mode on %s.;U dijeljenom načinu rade sljedeći uređaji (%s).
-AudioRetryExclusive;Retry exclusive;Ponovi ekskluzivno
+AudioOutputOpenedShared;Output %s opened in shared mode.;Izlaz %s otvoren je u dijeljenom načinu.
+AudioOutputOpenedExclusive;Output %s opened in exclusive mode.;Izlaz %s otvoren je u ekskluzivnom načinu.
 AudioDefaultOutput;Default audio output;Zadani audioizlaz
 AudioExclusiveInputGain;Exclusive input gain;Pojačanje ekskluzivnog ulaza
 AudioInputSettings;Input settings;Postavke ulaza
@@ -62,6 +60,9 @@ AudioStartRecording;Record;Snimi
 AudioStopRecording;Stop recording;Zaustavi snimanje
 AudioSaveRecording;Save recording;Spremi snimku
 AudioDeleteRecording;Delete recording;Obriši snimku
+AudioDeleteRecordingSelection;Delete selected audio;Obriši označeni dio snimke
+AudioConfirmDeleteRecording;Delete the entire recording “%s”?;Obrisati cijelu snimku „%s”?
+AudioCancelRecordingDelete;Cancel;Odustani
 AudioRecording;Recording;Snimka
 AudioPlay;Play recording;Reproduciraj snimku
 AudioPause;Pause playback;Pauziraj reprodukciju
@@ -69,6 +70,7 @@ AudioCaptureError;Recording stopped because capture or writing failed;Snimanje j
 AudioSaveError;Could not save recording;Spremanje snimke nije uspjelo
 AudioPlaybackError;Playback unavailable. Select an available output.;Reprodukcija nije dostupna. Odaberite dostupan izlaz.
 AudioEraseError;Could not delete recording;Brisanje snimke nije uspjelo
+AudioEditRecordingError;Could not cut the selected audio;Rezanje označenog dijela snimke nije uspjelo
 CameraOpening;Opening camera;Otvaranje kamere
 CameraUnavailable;Camera unavailable;Kamera nije dostupna
 AudioShowNotes;Show notes;Prikaži note
