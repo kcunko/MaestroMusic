@@ -7,6 +7,7 @@
 
 #include "ScreenRenderer.h"
 #include "commands.h"
+#include "InstrumentLibrary.h"
 
 class MainScreenRenderer : public ScreenRenderer {
 public:
@@ -22,6 +23,7 @@ private:
     void replacePages();
 
     PageRequest pendingPage = PageRequest::None;
+    std::unique_ptr<audio::InstrumentLibrary> instrumentLibrary;
 };
 
 

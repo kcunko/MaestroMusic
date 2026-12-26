@@ -7,6 +7,8 @@
 #include "Instruments.h"
 #include "RLAudioInCrontrol.h"
 #include "RLCenteredXMLDialog.h"
+#include "RLInstrumentLibraryDialog.h"
+#include "ScorePlaybackSettings.h"
 #include "RLStreamLayout.h"
 #include "RLVideoStream.h"
 #include "SysParams.h"
@@ -243,6 +245,7 @@ struct Preference {
     bool hidden = false;
     bool pinned = false;
     bool tablature = false;
+    std::optional<audio::ScoreMeter> meter;
 };
 
 std::vector<Preference> layoutSetting()
@@ -250,15 +253,31 @@ std::vector<Preference> layoutSetting()
     std::istringstream input(syssettings.getStr(sysparams::streamLayoutKey));
     std::vector<Preference> result;
     int version;
-    if (!(input >> version) || (version != 1 && version != 2)) return result;
+    if (!(input >> version) || version < 1 || version > 3) return result;
     Preference row;
     while (input >> std::quoted(row.id) >> std::quoted(row.name) >> row.hidden >> row.pinned) {
-        if (version == 2 && !(input >> row.tablature)) break;
+        if (version >= 2 && !(input >> row.tablature)) break;
+        if (version == 3) {
+            audio::ScoreMeter meter{};
+            if (!(input >> meter.count >> meter.unit)) break;
+            row.meter.reset();
+            if (std::find(audio::scoreMeters.begin(), audio::scoreMeters.end(), meter) != audio::scoreMeters.end())
+                row.meter = meter;
+        }
         if (!row.id.empty() && std::none_of(result.begin(), result.end(), [&](const auto& entry) {
                 return entry.id == row.id;
             })) result.push_back(row);
     }
     return result;
+}
+
+std::map<std::string, audio::ScoreMeter> recordingMeters(const std::vector<Preference>& preferences)
+{
+    std::map<std::string, audio::ScoreMeter> meters;
+    for (const auto& pref : preferences) {
+        if (pref.meter && pref.id.rfind("recording:", 0) == 0) meters.emplace(pref.id.substr(10), *pref.meter);
+    }
+    return meters;
 }
 
 #ifdef _WIN32
@@ -433,8 +452,8 @@ struct RLAudioPlaygroundPage::Content {
     using OutputState = audio::MonitorSnapshot::OutputState;
     using Error = audio::MonitorSnapshot::Error;
 
-    explicit Content(RLAudioPlaygroundPage& page, std::function<void()> goBack)
-        : page(page), goBack(std::move(goBack)),
+    explicit Content(RLAudioPlaygroundPage& page, std::function<void()> goBack, audio::InstrumentLibrary& library)
+        : page(page), goBack(std::move(goBack)), library(library),
           toolbar(std::make_shared<RLXMLControl>("<div/>")),
           settingsBar(std::make_shared<PlaygroundSettings>("<div/>")),
           panel(std::make_shared<RLStreamLayout>(toolbar, settingsBar,
@@ -599,6 +618,7 @@ struct RLAudioPlaygroundPage::Content {
         if (tempo != oldBpm || pitch != oldA4) {
             syssettings.set(sysparams::audioTempoKey, tempo);
             syssettings.set(sysparams::audioPitchKey, pitchText(pitch));
+            syssettings.save();
             monitor.setTuning(tempo, pitch);
         }
     }
@@ -705,14 +725,18 @@ struct RLAudioPlaygroundPage::Content {
     void persistLayout()
     {
         std::ostringstream encoded;
-        encoded << "2\n";
-        for (const auto& row : preferences)
+        encoded << "3\n";
+        for (const auto& row : preferences) {
+            const auto meter = row.meter.value_or(audio::ScoreMeter{});
             encoded << std::quoted(row.id) << ' ' << std::quoted(row.name) << ' '
-                    << row.hidden << ' ' << row.pinned << ' ' << row.tablature << '\n';
+                    << row.hidden << ' ' << row.pinned << ' ' << row.tablature << ' '
+                    << meter.count << ' ' << meter.unit << '\n';
+        }
         syssettings.set(sysparams::streamLayoutKey, encoded.str());
     }
 
-    void remember(std::string id, const std::string& title, bool hidden, const std::string& above = {})
+    void remember(std::string id, const std::string& title, bool hidden, const std::string& above = {},
+        std::optional<audio::ScoreMeter> meter = std::nullopt)
     {
         const auto item = find(id);
         if (item != preferences.end()) {
@@ -720,7 +744,7 @@ struct RLAudioPlaygroundPage::Content {
             item->name = title;
         } else {
             const auto placement = above.empty() ? preferences.end() : find(above);
-            preferences.insert(placement, {std::move(id), title, hidden, false});
+            preferences.insert(placement, {std::move(id), title, hidden, false, false, meter});
         }
         persistLayout();
     }
@@ -805,6 +829,8 @@ struct RLAudioPlaygroundPage::Content {
 
     void sync(const audio::MonitorSnapshot& snapshot)
     {
+        soundLibrary = library.snapshot();
+        playbackArticulations = scorePlayback::ArticulationPatches::decode(syssettings.getStr(scorePlayback::articulationPatchesKey));
         if (auto scan = cameras.poll(); scan && scan->success) {
             std::map<std::string, LocalVideoDevice> next;
             for (auto& [index, device] : scan->devices) {
@@ -837,7 +863,7 @@ struct RLAudioPlaygroundPage::Content {
         for (const auto& clip : snapshot.recordings) {
             const auto id = "recording:" + clip.file.id;
             const auto title = recordingTitle(clip.file);
-            remember(id, title, false, "input:" + clip.file.sourceId);
+            remember(id, title, false, "input:" + clip.file.sourceId, clip.meter);
             recordings.emplace(id, &clip);
         }
 
@@ -845,6 +871,8 @@ struct RLAudioPlaygroundPage::Content {
             if (!recordings.count(*it)) {
                 if (const auto row = find(*it); row != preferences.end()) preferences.erase(row);
                 savedCards.erase(*it);
+                appliedMixer.erase(it->substr(10));
+                mixers.erase(it->substr(10));
                 if (auto next = instruments; next.channels.erase(*it)) saveInstruments(std::move(next));
                 restored.erase(*it);
                 if (fullscreen == *it) fullscreen.clear();
@@ -858,9 +886,13 @@ struct RLAudioPlaygroundPage::Content {
         std::map<std::string, const audio::MonitorInput*> inputs;
         for (const auto& input : snapshot.inputs) inputs.emplace("input:" + input.device.id, &input);
         std::vector<RLStreamLayout::Entry> rows;
+        std::map<std::string, audio::ScoreMeter> visibleInputs, visibleRecordings;
         for (const auto& pref : preferences) {
+            const bool inView = fullscreen.empty() || fullscreen == pref.id;
             if (const auto clip = recordings.find(pref.id); clip != recordings.end()) {
                 rows.push_back(savedRow(pref, *clip->second));
+                if (inView && rows.back().visible)
+                    visibleRecordings.emplace(clip->second->file.id, pref.meter.value_or(clip->second->meter));
                 continue;
             }
             if (pref.id.rfind("video:", 0) == 0) {
@@ -869,8 +901,15 @@ struct RLAudioPlaygroundPage::Content {
             } else if (pref.id.rfind("input:", 0) == 0) {
                 const auto input = inputs.find(pref.id);
                 auto row = audioRow(pref, input == inputs.end() ? nullptr : input->second);
+                if (inView && row.visible && !row.hidden)
+                    visibleInputs.emplace(pref.id.substr(6), scoreFor(pref.id.substr(6))->selectedMeter());
                 if (row.visible || row.hidden || row.card) rows.push_back(std::move(row));
             }
+        }
+        if (visibleInputs != metronomeInputs || visibleRecordings != metronomeRecordings) {
+            metronomeInputs = std::move(visibleInputs);
+            metronomeRecordings = std::move(visibleRecordings);
+            monitor.setMetronomeChannels(metronomeInputs, metronomeRecordings);
         }
         panel->update(std::move(rows), fullscreen, S(snapshot.captureAvailable ? "AudioWaitingForSignal" : "AudioNoInputs"),
             mediaStatus);
@@ -969,7 +1008,9 @@ struct RLAudioPlaygroundPage::Content {
         auto row = entry(pref, true);
         auto& card = savedCards[pref.id];
         if (!card) {
-            card = std::make_shared<RLAudioStream>(pref.name, nullptr, clip.score, engraver);
+            audioPanels.try_emplace(pref.id, Panels{true, false});
+            mixers.emplace(clip.file.id, scorePlayback::load(clip.file.id));
+            card = std::make_shared<RLAudioStream>(pref.name, nullptr, nullptr, engraver);
             card->setRecordingCallbacks(
                 [this, source = clip.file.id](std::uint64_t frame, std::uint64_t seekRevision,
                     std::uint64_t fileRevision, bool pause) {
@@ -979,17 +1020,34 @@ struct RLAudioPlaygroundPage::Content {
                     monitor.requestRecordingWaveform(source, range, points, revision);
                 });
         }
-        card->setScore(clip.score);
         card->update(clip.analysis, false, true, tempo, historySeconds);
         card->setTitle(pref.name);
         card->setRecordingPosition(clip.file.frames, clip.cursorFrame, clip.seekRevision, clip.fileRevision,
             clip.playing, clip.editing, clip.waveform);
         const bool staff = audioPanels[pref.id].staff;
+        const bool available = !deleting.count(pref.id) && !clip.editing;
+        using Analysis = audio::MonitorRecording::AnalysisState;
+        const bool pending = clip.analysisState == Analysis::Pending;
+        card->setRecordingNotation(clip.score, pref.meter.value_or(clip.meter),
+            [this, id = pref.id, source = clip.file.id](audio::ScoreMeter meter) {
+                const auto row = find(id);
+                if (row == preferences.end() || row->meter == meter) return;
+                row->meter = meter;
+                persistLayout();
+                syssettings.save();
+                monitor.setRecordingMeter(source, meter);
+            }, {"reload.png", pending ? "AudioRecalculatingNotes" : "AudioRecalculateNotes", false, available && !pending},
+            [this, id = pref.id, source = clip.file.id, meter = clip.meter, revision = clip.fileRevision] {
+                const auto row = find(id);
+                if (row == preferences.end() || deleting.count(id)) return;
+                if (settingsOpen && fullscreen.empty()) finishEdit(true, true);
+                monitor.refreshRecordingScore(source, revision, ++nextAnalysisRevision, tempo, row->meter.value_or(meter));
+            }, clip.analysisState == Analysis::Failed ? "AudioRecalculateFailed" : nullptr);
         card->setPanels(staff, false);
         configureNotation(*card, pref);
+        configureRecordingMixer(*card, clip);
         const auto selection = card->recordingSelection();
         const bool partial = selection && selection->size() < clip.file.frames;
-        const bool available = !deleting.count(pref.id) && !clip.editing;
         card->setActions({
             {clip.playing ? "parallel-bars.png" : "right-triangle.png", clip.playing ? "AudioPause" : "AudioPlay",
                 clip.playing, available},
@@ -1021,6 +1079,71 @@ struct RLAudioPlaygroundPage::Content {
             });
         attach(row, card);
         return row;
+    }
+
+    void configureRecordingMixer(RLAudioStream& card, const audio::MonitorRecording& clip)
+    {
+        const auto& id = clip.file.id;
+        const auto& preferences = mixers.at(id);
+        const auto patchId = preferences.patch.empty() ? scorePlayback::defaultPatch(soundLibrary) : preferences.patch;
+        const auto sounds = scorePlayback::playbackSounds(library, playbackArticulations, patchId);
+        const auto& sound = sounds.front();
+        auto& applied = appliedMixer[id];
+        if (!applied.initialized || applied.pcm != preferences.pcm || applied.notes != preferences.notes ||
+            applied.detached != preferences.detached ||
+            !std::equal(applied.sounds.begin(), applied.sounds.end(), sounds.begin(),
+                [](const auto& current, const auto& next) { return current.lock() == next; })) {
+            monitor.configureRecordingAudio(id, preferences.pcm, preferences.notes, sounds, preferences.detached);
+            applied.initialized = true;
+            applied.pcm = preferences.pcm;
+            applied.notes = preferences.notes;
+            applied.detached = preferences.detached;
+            std::copy(sounds.begin(), sounds.end(), applied.sounds.begin());
+        }
+        const auto name = sound ? scorePlayback::patchName(soundLibrary, patchId) : S("ScoreAudioChoose");
+        std::string status;
+        if (!sound && !patchId.empty()) status = S("ScoreAudioMissingInstrument");
+        else if (sound && preferences.notes) {
+            using State = audio::MonitorRecording::ScoreAudio;
+            if (clip.scoreAudio == State::Waiting) status = S("ScoreAudioPreparing");
+            else if (clip.scoreAudio == State::Empty) status = S("ScoreAudioEmpty");
+            else if (clip.scoreAudio == State::Failed) status = S("ScoreAudioLoadError");
+        }
+        card.setRecordingAudio(preferences.pcm, preferences.notes, name, std::move(status),
+            [this, id](bool notes) {
+                auto& mix = mixers.at(id);
+                auto& channel = notes ? mix.notes : mix.pcm;
+                channel = !channel;
+                scorePlayback::save(id, mix);
+            },
+            [this, id] { choosePlaybackInstrument(id); });
+    }
+
+    void choosePlaybackInstrument(const std::string& id)
+    {
+        if (page.hasModalControl()) return;
+        const auto selectRecording = [this, id](const std::string& patch, audio::PlaybackArticulation detached) {
+            auto& mix = mixers.at(id);
+            mix.patch = patch;
+            mix.detached = detached;
+            scorePlayback::save(id, mix);
+        };
+        playbackDialog = std::make_shared<RLInstrumentLibraryDialog>(library, scorePlayback::defaultPatch,
+            scorePlayback::setDefaultPatch, [this](const std::string& package) {
+                return scorePlayback::countUsers(library.snapshot(), package);
+            }, mixers.at(id).patch, RLInstrumentLibraryDialog::SavePatch{},
+            RLInstrumentLibraryDialog::ArticulationSettings{scorePlayback::articulationPatch, scorePlayback::setArticulationPatch,
+                mixers.at(id).detached, selectRecording});
+        page.addControl(playbackDialog, RLInstrumentLibraryDialog::placement);
+        page.setModalControl(playbackDialog);
+    }
+
+    void updatePlaybackDialog()
+    {
+        if (playbackDialog && playbackDialog->update()) {
+            page.removeControl(playbackDialog, RLInstrumentLibraryDialog::placement);
+            playbackDialog.reset();
+        }
     }
 
     void confirmRecordingDelete(const std::string& id, const std::string& source, const std::string& title)
@@ -1280,16 +1403,18 @@ struct RLAudioPlaygroundPage::Content {
         instrumentDialog->getXMLControl()->set_text("instrumentStatus", S(key));
     }
 
-    void queueInstrumentAnalysis(const std::string& channel, std::uint64_t revision)
+    std::uint64_t queueInstrumentAnalysis(const std::string& channel)
     {
         const auto processing = instruments.processing(channel);
+        const auto revision = ++nextAnalysisRevision;
         monitor.reanalyzeRecording(channel.substr(10), processing.notes, revision, processing.filterSignal);
+        return revision;
     }
 
     void reanalyzeInstrument()
     {
         showInstrumentStep(InstrumentStep::Progress);
-        queueInstrumentAnalysis(instrumentChannel, ++analysisRevision);
+        instrumentAnalysisRevision = queueInstrumentAnalysis(instrumentChannel);
     }
 
     void changeInstrumentStep(InstrumentStep step)
@@ -1318,10 +1443,8 @@ struct RLAudioPlaygroundPage::Content {
             const auto processing = instruments.processing(channel);
             monitor.setInputPitchMask(channel.substr(6), processing.notes, processing.filterSignal);
         }
-        auto backgroundRevision = analysisRevision;
-        analysisRevision += recordings.size();
-        if (reanalyzeCurrent) queueInstrumentAnalysis(instrumentChannel, ++analysisRevision);
-        for (const auto& channel : recordings) queueInstrumentAnalysis(channel, ++backgroundRevision);
+        for (const auto& channel : recordings) queueInstrumentAnalysis(channel);
+        if (reanalyzeCurrent) instrumentAnalysisRevision = queueInstrumentAnalysis(instrumentChannel);
 
         pendingInstrumentDeletion.reset();
         editedInstrument.reset();
@@ -1494,10 +1617,10 @@ struct RLAudioPlaygroundPage::Content {
                 return instrumentChannel == "recording:" + row.file.id;
             });
             using State = audio::MonitorRecording::AnalysisState;
-            if (clip == snapshot.recordings.end() || (clip->analysisRevision == analysisRevision &&
+            if (clip == snapshot.recordings.end() || (clip->analysisRevision == instrumentAnalysisRevision &&
                     clip->analysisState == State::Failed)) {
                 showInstrumentStep(InstrumentStep::Failed);
-            } else if (clip->analysisRevision == analysisRevision) {
+            } else if (clip->analysisRevision == instrumentAnalysisRevision) {
                 const auto xml = instrumentDialog->getXMLControl();
                 if (progressComplete && !xml->getDrawItemByName("analysisProgress")->paramsPtr->progress_transition_active) {
                     showInstrumentStep(InstrumentStep::Catalog);
@@ -1574,11 +1697,22 @@ struct RLAudioPlaygroundPage::Content {
     audio::AudioInputGains inputGains;
 #endif
     audio::AudioMonitor monitor{historySeconds, outputId, tempo, pitch, monitorPitchSettings(instruments), inferenceIntervalSetting(),
-        minimizedAudioStreams(preferences), preferExclusive, inputGains};
+        minimizedAudioStreams(preferences), preferExclusive, inputGains, recordingMeters(preferences)};
     std::shared_ptr<audio::ScoreEngraver> engraver = std::make_shared<audio::ScoreEngraver>(
         (std::filesystem::path(getexepath()).parent_path() / "verovio-data").string());
     RLAudioPlaygroundPage& page;
     std::function<void()> goBack;
+    audio::InstrumentLibrary& library;
+    audio::InstrumentLibrarySnapshot soundLibrary;
+    scorePlayback::ArticulationPatches playbackArticulations;
+    struct AppliedMixer {
+        bool initialized = false, pcm = true, notes = false;
+        audio::PlaybackArticulation detached = audio::PlaybackArticulation::Ordinary;
+        std::array<std::weak_ptr<const audio::InstrumentSound>, audio::articulationIndex(audio::PlaybackArticulation::Count)> sounds;
+    };
+    std::map<std::string, AppliedMixer> appliedMixer;
+    std::map<std::string, scorePlayback::Preferences> mixers;
+    std::shared_ptr<RLInstrumentLibraryDialog> playbackDialog;
     std::shared_ptr<RLXMLControl> toolbar;
     std::shared_ptr<PlaygroundSettings> settingsBar;
     std::shared_ptr<RLStreamLayout> panel;
@@ -1591,6 +1725,7 @@ struct RLAudioPlaygroundPage::Content {
     std::map<std::string, bool> monitoring;
     std::map<std::string, std::shared_ptr<audio::LiveScore>> scores;
     std::map<std::string, audio::ScoreMeter> inputMeters;
+    std::map<std::string, audio::ScoreMeter> metronomeInputs, metronomeRecordings;
     std::map<std::string, std::shared_ptr<RLAudioStream>> audioCards;
     std::map<std::string, std::shared_ptr<RLAudioStream>> savedCards;
     std::map<std::string, Panels> audioPanels;
@@ -1613,15 +1748,17 @@ struct RLAudioPlaygroundPage::Content {
     audio::InstrumentCalibration calibration;
     audio::Instrument draftInstrument;
     int stringCount = 0;
-    std::uint64_t analysisRevision = 0;
+    std::uint64_t nextAnalysisRevision = 0, instrumentAnalysisRevision = 0;
     bool progressComplete = false;
 };
 
-RLAudioPlaygroundPage::RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack)
+RLAudioPlaygroundPage::RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack,
+    audio::InstrumentLibrary& library)
     : RLPage("AudioPlayground", position, true, pageBackground),
-      content(std::make_unique<Content>(*this, std::move(goBack)))
+      content(std::make_unique<Content>(*this, std::move(goBack), library))
 {
     addControl(content->panel, PL_HMIDDLE | PL_VMIDDLE);
+    content->panel->allowButtonTooltip = [this] { return !hasModalControl(); };
     recalcPositions();
 }
 
@@ -1693,6 +1830,7 @@ CMDPtr RLAudioPlaygroundPage::processCommands()
         content->updateSettingsStatus();
     }
     content->updateRecordingDeleteDialog();
+    content->updatePlaybackDialog();
     content->sync(*snapshot);
     content->updateTunerInputs(*snapshot);
     content->updateInstrumentDialog(*snapshot);

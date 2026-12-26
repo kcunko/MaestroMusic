@@ -12,11 +12,13 @@
 #include "commands.h"
 #include "project_info.h"
 #include "template/rlcontrols/RLGridItem.h"
+#include "RLInstrumentLibraryDialog.h"
+#include "ScorePlaybackSettings.h"
 
 class PageMain : public RLPage {
 public:
-    PageMain(r::Rectangle position, std::function<void()> openPlayground)
-        : RLPage("MainMenu", position), openPlayground(std::move(openPlayground))
+    PageMain(r::Rectangle position, std::function<void()> openPlayground, audio::InstrumentLibrary& library)
+        : RLPage("MainMenu", position), openPlayground(std::move(openPlayground)), library(library)
     {
         int delta = 0;
         int grid_x = 6;
@@ -64,9 +66,9 @@ public:
         );
         menuGridPtr->addIconTextButton(
             4 - delta,
-            "Settings.png",
+            "settings.png",
             S("Settings"),
-            std::make_shared<CMD>(CMD_SETTINGS, S("Settings"), "Settings.png")
+            std::make_shared<CMD>(CMD_SETTINGS, S("Settings"), "settings.png")
         );
         addControl(menuGridPtr, RLPlacement::PL_HMIDDLE | RLPlacement::PL_VMIDDLE);
 
@@ -98,10 +100,27 @@ public:
 
     CMDPtr processCommands() override
     {
+        if (instrumentSettings) {
+            if (instrumentSettings->update()) {
+                removeControl(instrumentSettings, RLInstrumentLibraryDialog::placement);
+                instrumentSettings.reset();
+            }
+            updateAnimation();
+            return nullptr;
+        }
         const auto command = menuGridPtr->processCommands();
         if (command && command->id == CMD_PLAYGROUND && !closing) {
             closing = true;
             closingAt = r::GetTime();
+        }
+        if (command && command->id == CMD_SETTINGS && !closing) {
+            instrumentSettings = std::make_shared<RLInstrumentLibraryDialog>(library, scorePlayback::defaultPatch,
+                scorePlayback::setDefaultPatch, [this](const std::string& id) {
+                    return scorePlayback::countUsers(library.snapshot(), id);
+                }, std::nullopt, RLInstrumentLibraryDialog::SavePatch{},
+                RLInstrumentLibraryDialog::ArticulationSettings{scorePlayback::articulationPatch, scorePlayback::setArticulationPatch});
+            addControl(instrumentSettings, RLInstrumentLibraryDialog::placement);
+            setModalControl(instrumentSettings);
         }
         updateAnimation();
         return nullptr;
@@ -144,6 +163,8 @@ private:
     }
 
     std::function<void()> openPlayground;
+    audio::InstrumentLibrary& library;
+    std::shared_ptr<RLInstrumentLibraryDialog> instrumentSettings;
     RLXMLControlPtr titleBannerPtr;
     RLXMLControlPtr messageTitleBannerPtr;
     RLGridItemPtr menuGridPtr;

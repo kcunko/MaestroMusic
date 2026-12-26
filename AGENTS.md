@@ -1,7 +1,7 @@
 - sve nove funkcije ili klase koje bi se mogle koristiti u drugim projektima najstoji dodati u foldere unutar template foldera: helpers - za helper klase i funkcije, rlcontrols za GUI klase za ispis preko raylib library-ja.
 - sve nove ikone kreiraj u assets folderu koristeći OpenAI LLM za generaciju slika po uzoru na postojeće ikone
 - za mrežnu komunikaciju koristi NetLink library. Specifične stvari implementiraju u zasebnu klasu koja nasljeđuje NetLink a koja će implemnetirati specifične stvari za ovaj projekt
-- Sve slike i fontove treba učitavati koristeći assetmanager objekt.
+- Sve slike i fontove treba učitavati koristeći assetmanager objekt. Fontovi trebaju biti učitani u visini za ispis, ne koristi fontove učitane jednoj visini za drugu visinu.
 - Za snimanje postavki ako je moguće koristi syssettings objekt, osim ako se ne traži drugačije
 - Sve tekstove treba držati unutar strings.csv unutar assets foldera višejezično
 - Kada kreiraš ikone nazovi ih po tome što je unutra, ne po funkcionalnosti za koju se koriste, npr. ako za mrežni setup tražim olovku za editiranje postavki napravi ikonu koja se zove "pencil" a ne "network-edit-pencil". Pokušaj iste ikone koristiti za različite dijelove koda da ne generiraš iste nove.

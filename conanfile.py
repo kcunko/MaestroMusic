@@ -25,6 +25,7 @@ class ExampleRecipe(ConanFile):
         self.requires("opencv/4.14.0")
         self.requires("ffmpeg/7.1.5")
         self.requires("libcurl/8.23.0")
+        self.requires("libarchive/3.8.7", options={"with_lzma": True, "with_zlib": True, "with_iconv": False})
         self.requires("qr-code-generator/1.8.0")
         self.requires("lunasvg/3.5.0", options={"shared": False})
         #self.requires("pdfium/95.0.4629")

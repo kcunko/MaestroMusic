@@ -16,6 +16,10 @@ cmake_minimum_required(VERSION 3.22.1)
 # build script scope).
 project("MaestroMusic")
 
+if(CMAKE_TOOLCHAIN_FILE)
+    message(VERBOSE "Using the toolchain at ${CMAKE_TOOLCHAIN_FILE}")
+endif()
+
 set(CMAKE_CXX_STANDARD 17)
 add_compile_definitions(BOOST_ERROR_CODE_HEADER_ONLY)
 
@@ -45,9 +49,12 @@ find_package(OpenCV CONFIG REQUIRED)
 find_package(CURL CONFIG REQUIRED)
 find_package(qr-code-generator CONFIG REQUIRED)
 find_package(lunasvg CONFIG REQUIRED)
+find_package(LibArchive CONFIG REQUIRED)
 
 include(cmake/Verovio.cmake)
 include(cmake/BasicPitch.cmake)
+include(CTest)
+include(cmake/Sfizz.cmake)
 
 if(NOT DEFINED CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG)
     set(CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG "${PROJECT_SOURCE_DIR}")
@@ -94,6 +101,10 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/helpers/AudioInput.cpp
         template/helpers/AudioRecording.cpp
         template/helpers/AudioRecordingAnalysis.cpp
+        template/helpers/PlaybackSequence.cpp
+        template/helpers/SfizzPlayback.cpp
+        template/helpers/InstrumentLibrary.cpp
+        template/helpers/NetLinkHttps.cpp
         template/helpers/LocalVideoDevices.cpp
         template/helpers/FFmpegVideoCapture.cpp
         template/helpers/CameraPreview.cpp
@@ -108,6 +119,7 @@ add_executable(${CMAKE_PROJECT_NAME}
         template/rlcontrols/RLAudioInCrontrol.cpp
         template/rlcontrols/RLVideoStream.cpp
         template/rlcontrols/RLScoreStaff.cpp
+        template/rlcontrols/RLInstrumentLibraryDialog.cpp
 )
 
 if(WIN32)
@@ -146,6 +158,8 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
         opencv_core
         opencv_imgproc
         CURL::libcurl
+        LibArchive::LibArchive
+        sfizz::static
         qr-code-generator::qr-code-generator
         verovio
         lunasvg::lunasvg
@@ -156,9 +170,20 @@ target_link_libraries(${CMAKE_PROJECT_NAME}
 )
 maestro_copy_verovio(${CMAKE_PROJECT_NAME})
 maestro_stage_onnxruntime(${CMAKE_PROJECT_NAME})
+maestro_stage_instruments(${CMAKE_PROJECT_NAME})
 
-include(CTest)
 if(BUILD_TESTING)
+    add_executable(ScorePlaybackTests tests/ScorePlaybackTests.cpp
+        template/helpers/PlaybackSequence.cpp template/helpers/LiveScore.cpp
+        template/helpers/SfizzPlayback.cpp template/helpers/InstrumentLibrary.cpp template/helpers/NetLinkHttps.cpp)
+    target_link_libraries(ScorePlaybackTests PRIVATE boost::boost cryptopp::cryptopp
+        sfizz::static LibArchive::LibArchive CURL::libcurl Threads::Threads)
+    set_target_properties(ScorePlaybackTests PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_CURRENT_BINARY_DIR}/tests"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_CURRENT_BINARY_DIR}/tests")
+    add_test(NAME ScorePlayback COMMAND ScorePlaybackTests "${PROJECT_SOURCE_DIR}/assets/UprightPianoKW-small.7z")
+    set_tests_properties(ScorePlayback PROPERTIES TIMEOUT 45)
+
     add_executable(BasicPitchTests tests/BasicPitchTests.cpp)
     target_link_libraries(BasicPitchTests PRIVATE MaestroBasicPitch)
     maestro_stage_onnxruntime(BasicPitchTests)
@@ -216,11 +241,14 @@ if(BUILD_TESTING)
         template/helpers/AudioMonitor.cpp
         template/helpers/AudioRecording.cpp
         template/helpers/AudioRecordingAnalysis.cpp
+        template/helpers/PlaybackSequence.cpp
+        template/helpers/SfizzPlayback.cpp
         template/helpers/AudioInputAnalysis.cpp
         template/helpers/LiveScore.cpp
         template/helpers/FFmpegVideoCapture.cpp
     )
-    target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio MaestroBasicPitch ffmpeg::ffmpeg opencv_core)
+    target_link_libraries(StreamMediaTests PRIVATE MaestroMiniaudio MaestroBasicPitch ffmpeg::ffmpeg opencv_core
+        boost::boost sfizz::static)
     maestro_stage_onnxruntime(StreamMediaTests)
     if(WIN32)
         target_link_libraries(StreamMediaTests PRIVATE shell32 ole32)

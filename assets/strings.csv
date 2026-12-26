@@ -1,4 +1,50 @@
 ID;EN;HR
+ScoreAudioMutePcm;Mute original recording;Utišaj originalnu snimku
+ScoreAudioUnmutePcm;Unmute original recording;Uključi zvuk originalne snimke
+ScoreAudioMuteNotes;Mute notes;Utišaj note
+ScoreAudioUnmuteNotes;Unmute notes;Uključi zvuk nota
+ScoreAudioChoose;Choose playback instrument;Odaberi instrument za reprodukciju
+ScoreAudioLibrary;Playback instruments;Instrumenti za reprodukciju
+ScoreAudioManage;Manage instruments;Upravljaj instrumentima
+ScoreAudioMissingInstrument;Instrument unavailable;Instrument nije dostupan
+ScoreAudioPreparing;Preparing notes...;Priprema nota...
+ScoreAudioEmpty;No detected notes;Nema prepoznatih nota
+ScoreAudioLoadError;Could not prepare notes or instrument;Nije moguće pripremiti note ili instrument
+ScoreAudioUseDefault;Use default instrument;Koristi zadani instrument
+ScoreAudioApply;Apply;Primijeni
+ScoreAudioDefaultInstrument;Default instrument;Zadani instrument
+ScoreAudioArticulations;Articulation sounds;Zvukovi za načine sviranja
+ScoreAudioGlobalArticulations;Global defaults;Globalni zadani zvukovi
+ScoreAudioInheritArticulation;Inherit sound;Preuzmi zadani zvuk
+ScoreAudioDetachedTone;Separate attacks;Odvojeni udari
+ScoreAudioOrdinaryTone;Base instrument;Osnovni instrument
+ScoreAudioShortTone;Short note;Kratki ton
+ScoreAudioPizzicato;Pizzicato;Pizzicato
+ScoreAudioAccentedTone;Accented note;Naglašeni ton
+ScoreAudioSustainedTone;Sustained note;Kontinuirani ton
+ScoreAudioInstalled;Installed packages;Instalirani paketi
+ScoreAudioNoInstalled;No instruments installed.;Nema instaliranih instrumenata.
+ScoreAudioCatalog;Add packages;Dodaj pakete
+ScoreAudioNoAvailablePackages;All available packages are installed.;Svi ponuđeni paketi su instalirani.
+ScoreAudioInstall;Install;Instaliraj
+ScoreAudioRestore;Install from app;Instaliraj iz aplikacije
+ScoreAudioAddUri;Download from URI;Preuzmi s URI-ja
+ScoreAudioUriTitle;Enter the direct HTTPS URI of the archive;Unesi izravni HTTPS URI arhive
+ScoreAudioDeletePackage;Delete instrument package;Obriši paket instrumenata
+ScoreAudioUsedBy;Recordings using this package %u;Broj snimki koje koriste ovaj paket %u
+ScoreAudioDisk;(used %s, free %s);(zauzeto %s, slobodno %s)
+ScoreAudioDownloading;Downloading...;Preuzimanje...
+ScoreAudioExtracting;Extracting...;Raspakiravanje...
+ScoreAudioValidating;Checking SFZ instruments...;Provjera SFZ instrumenata...
+ScoreAudioRemoving;Removing...;Brisanje...
+ScoreAudioJobDone;Complete;Dovršeno
+ScoreAudioJobCancelled;Installation cancelled;Instalacija otkazana
+ScoreAudioBadUri;Enter a direct HTTPS archive URI.;Unesi izravni HTTPS URI arhive.
+ScoreAudioDownloadError;Resource unavailable.;Resurs nije dostupan.
+ScoreAudioDiskFull;Insufficient disk space.;Nema dovoljno prostora na disku.
+ScoreAudioBadArchive;The archive is invalid or unsupported.;Arhiva je neispravna ili nepodržana.
+ScoreAudioNoPatches;No playable SFZ instruments were found.;Arhiva nema SFZ instrumenata koje je moguće svirati.
+ScoreAudioStorageError;Unable to access the instrument library.;Nije moguć pristup biblioteci instrumenata.
 MainMenuCaption;;Sviraj, uči muzičku teoriju, organiziraj svoje note i nastupe, dijeli note sa svojim bendom u živo na gaži.
 Playground;Playground;Vježbaonica
 AudioTempoDown;-;-
@@ -113,6 +159,7 @@ AudioInstrumentSaveFailed;Could not save the instruments.;Spremanje instrumenata
 AudioFilterSignalBeforeRecognition;Also filter the signal before detecting notes;Filtriraj i signal prije prepoznavanja nota
 AudioNotationStaff;Notes;Note
 AudioNotationTab;TAB;TAB
+AudioRecalculateNotes;Recalculate notes;Ponovno izračunaj note
 AudioTabNeedsInstrument;Choose an instrument or complete its tuning to show TAB.;Odaberi instrument ili dovrši njegovo ugađanje za prikaz TAB-a.
 AudioTabUnplayableNotes;Some notes have no available position on this instrument.;Za neke note nema dostupnog položaja na ovom instrumentu.
 AudioRecalculatingNotes;Recalculating notes...;Ponovno analiziram note...

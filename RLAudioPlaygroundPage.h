@@ -1,10 +1,11 @@
 #pragma once
 
 #include "RLPage.h"
+#include "InstrumentLibrary.h"
 
 class RLAudioPlaygroundPage : public RLPage {
 public:
-    RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack);
+    RLAudioPlaygroundPage(r::Rectangle position, std::function<void()> goBack, audio::InstrumentLibrary&);
     ~RLAudioPlaygroundPage() override;
 
     CMDPtr processCommands() override;
